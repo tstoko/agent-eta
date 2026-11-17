@@ -1,0 +1,27 @@
+[project]
+name = "eta-api"
+version = "0.1.0"
+description = "Universal AI ETA ingestion and read API (FastAPI)"
+requires-python = ">=3.12"
+dependencies = [
+  "eta-schemas",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "sqlalchemy>=2.0.32",
+  "alembic>=1.13",
+  "psycopg[binary]>=3.2",
+  "pydantic-settings>=2.4",
+]
+
+[project.scripts]
+eta-api = "eta_api.cli:main"
+
+[tool.uv.sources]
+eta-schemas = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/eta_api"]

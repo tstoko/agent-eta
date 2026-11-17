@@ -1,0 +1,47 @@
+[project]
+name = "agent-eta-workspace"
+version = "0.0.0"
+description = "Universal AI ETA monorepo (development workspace root)"
+requires-python = ">=3.12"
+dependencies = ["eta-schemas", "eta-api"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/schemas", "services/api"]
+
+[tool.uv.sources]
+eta-schemas = { workspace = true }
+eta-api = { workspace = true }
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "httpx>=0.27",
+  "ruff>=0.6",
+  "mypy>=1.11",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = ["packages/schemas/src", "services/api/src"]
+packages = ["eta_schemas", "eta_api"]
+
+[[tool.mypy.overrides]]
+module = ["alembic.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["packages/schemas/tests", "services/api/tests"]
+addopts = "-q"

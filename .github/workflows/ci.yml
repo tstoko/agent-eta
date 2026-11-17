@@ -1,0 +1,46 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: eta
+          POSTGRES_PASSWORD: eta
+          POSTGRES_DB: eta_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U eta" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --all-packages --frozen
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Type check
+        run: uv run mypy
+      - name: Tests (SQLite)
+        run: uv run pytest
+      - name: Tests (PostgreSQL)
+        env:
+          ETA_TEST_DATABASE_URL: postgresql+psycopg://eta:eta@localhost:5432/eta_test
+        run: uv run pytest
+      - name: OpenAPI is up to date
+        run: uv run eta-api openapi > /tmp/openapi.json && diff -u docs/openapi.json /tmp/openapi.json
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start stack
+        run: docker compose -f infra/docker-compose.yml up --build -d --wait
+      - name: Readiness
+        run: |
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/readyz && exit 0; sleep 2; done
+          docker compose -f infra/docker-compose.yml logs; exit 1

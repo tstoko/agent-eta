@@ -1,0 +1,364 @@
+{
+  "description": "Synthetic, hand-written sample flow (not real model telemetry). Four agents, finish-to-start dependencies, one failure + retry, one task left waiting.",
+  "events": [
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_001",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "root",
+      "agent_id": null,
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": null,
+      "event_type": "run_started",
+      "occurred_at": "2026-11-16T14:00:00Z",
+      "observed_at": "2026-11-16T14:00:00.400000Z",
+      "sequence": 1,
+      "attributes": {}
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_002",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "research",
+      "agent_id": "researcher",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "task_queued",
+      "occurred_at": "2026-11-16T14:00:00Z",
+      "observed_at": "2026-11-16T14:00:00.400000Z",
+      "sequence": 2,
+      "attributes": {},
+      "task_category": "research"
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_003",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "research",
+      "agent_id": "researcher",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "task_started",
+      "occurred_at": "2026-11-16T14:00:02Z",
+      "observed_at": "2026-11-16T14:00:02.400000Z",
+      "sequence": 3,
+      "attributes": {
+        "attempt": 1
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_004",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "draft",
+      "agent_id": "writer",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "dependency_added",
+      "occurred_at": "2026-11-16T14:00:00Z",
+      "observed_at": "2026-11-16T14:00:00.400000Z",
+      "sequence": 4,
+      "attributes": {
+        "upstream_task_id": "research"
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_005",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "test",
+      "agent_id": "tester",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "dependency_added",
+      "occurred_at": "2026-11-16T14:00:00Z",
+      "observed_at": "2026-11-16T14:00:00.400000Z",
+      "sequence": 5,
+      "attributes": {
+        "upstream_task_id": "research"
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_006",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "review",
+      "agent_id": "reviewer",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "dependency_added",
+      "occurred_at": "2026-11-16T14:00:00Z",
+      "observed_at": "2026-11-16T14:00:00.400000Z",
+      "sequence": 6,
+      "attributes": {
+        "upstream_task_id": "draft"
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_007",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "review",
+      "agent_id": "reviewer",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "dependency_added",
+      "occurred_at": "2026-11-16T14:00:00Z",
+      "observed_at": "2026-11-16T14:00:00.400000Z",
+      "sequence": 7,
+      "attributes": {
+        "upstream_task_id": "test"
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_008",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "research",
+      "agent_id": "researcher",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "tool_started",
+      "occurred_at": "2026-11-16T14:00:10Z",
+      "observed_at": "2026-11-16T14:00:10.400000Z",
+      "sequence": 8,
+      "attributes": {
+        "tool_name": "web_search"
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_009",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "research",
+      "agent_id": "researcher",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "tool_finished",
+      "occurred_at": "2026-11-16T14:00:25Z",
+      "observed_at": "2026-11-16T14:00:25.400000Z",
+      "sequence": 9,
+      "attributes": {
+        "tool_name": "web_search"
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_010",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "research",
+      "agent_id": "researcher",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "task_completed",
+      "occurred_at": "2026-11-16T14:04:02Z",
+      "observed_at": "2026-11-16T14:04:02.400000Z",
+      "sequence": 10,
+      "attributes": {
+        "attempt": 1
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_011",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "draft",
+      "agent_id": "writer",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "task_started",
+      "occurred_at": "2026-11-16T14:04:03Z",
+      "observed_at": "2026-11-16T14:04:03.400000Z",
+      "sequence": 11,
+      "attributes": {
+        "attempt": 1
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_012",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "test",
+      "agent_id": "tester",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "task_started",
+      "occurred_at": "2026-11-16T14:04:03Z",
+      "observed_at": "2026-11-16T14:04:03.400000Z",
+      "sequence": 12,
+      "attributes": {
+        "attempt": 1
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_013",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "test",
+      "agent_id": "tester",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "task_failed",
+      "occurred_at": "2026-11-16T14:05:00Z",
+      "observed_at": "2026-11-16T14:05:00.400000Z",
+      "sequence": 13,
+      "attributes": {
+        "attempt": 1
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_014",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "test",
+      "agent_id": "tester",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "task_retrying",
+      "occurred_at": "2026-11-16T14:05:01Z",
+      "observed_at": "2026-11-16T14:05:01.400000Z",
+      "sequence": 14,
+      "attributes": {
+        "attempt": 2
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_015",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "test",
+      "agent_id": "tester",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "task_started",
+      "occurred_at": "2026-11-16T14:05:05Z",
+      "observed_at": "2026-11-16T14:05:05.400000Z",
+      "sequence": 15,
+      "attributes": {
+        "attempt": 2
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_016",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "draft",
+      "agent_id": "writer",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "task_completed",
+      "occurred_at": "2026-11-16T14:07:00Z",
+      "observed_at": "2026-11-16T14:07:00.400000Z",
+      "sequence": 16,
+      "attributes": {
+        "attempt": 1
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_017",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "test",
+      "agent_id": "tester",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "task_completed",
+      "occurred_at": "2026-11-16T14:08:00Z",
+      "observed_at": "2026-11-16T14:08:00.400000Z",
+      "sequence": 17,
+      "attributes": {
+        "attempt": 2
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_018",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "review",
+      "agent_id": "reviewer",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "task_started",
+      "occurred_at": "2026-11-16T14:08:01Z",
+      "observed_at": "2026-11-16T14:08:01.400000Z",
+      "sequence": 18,
+      "attributes": {
+        "attempt": 1
+      }
+    },
+    {
+      "schema_version": "1.0",
+      "event_id": "demo_evt_019",
+      "run_id": "run_demo_001",
+      "workflow_id": "wf_launch",
+      "task_id": "review",
+      "agent_id": "reviewer",
+      "source_type": "sdk_instrumented",
+      "source_name": "fixture:sample_task_flow",
+      "source_confidence": "instrumented",
+      "task_type": "agent_run",
+      "event_type": "task_waiting",
+      "occurred_at": "2026-11-16T14:08:20Z",
+      "observed_at": "2026-11-16T14:08:20.400000Z",
+      "sequence": 19,
+      "attributes": {
+        "attempt": 1,
+        "waiting_on": "human_approval"
+      }
+    }
+  ]
+}
