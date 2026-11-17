@@ -1,0 +1,39 @@
+{
+  "file": "sample.jsonl",
+  "fixture_sha256": "e930dfad949178d6904b7729310b5f9788b571857afaf5bf2004896eb0cab699",
+  "lines": 17,
+  "selection": "all lines of the first 17 distinct `session_id` values in upstream file order",
+  "upstream_line_numbers": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17
+  ],
+  "removed_fields": [
+    "requests[].block_ids",
+    "requests[].mutation",
+    "requests[].tool_calls[].arguments"
+  ],
+  "upstream": {
+    "source_id": "harvard_freeinference",
+    "artifact_id": "week_2026-05-17_day_2026-05-20",
+    "uri": "https://huggingface.co/datasets/harvardMadsys/freeinference_agentic_trace/resolve/bb26cf72c9c20f2b05f765d88548156a74d3c253/release/2026-05-17_2026-05-23/traces/2026-05-20.jsonl.zst",
+    "revision": "bb26cf72c9c20f2b05f765d88548156a74d3c253",
+    "sha256": "ea26af1a19b0b33ee40d89f5007bfd67f66cf4ee574f8b8b2819b6b16865ec38"
+  },
+  "licence": "CC-BY-4.0",
+  "attribution": "FreeInference Agentic Trace, Harvard MaDSys (Nixon, Tian, Zheng, Gunawi, Yang), CC BY 4.0, https://huggingface.co/datasets/harvardMadsys/freeinference_agentic_trace. Modified: metadata-only projection, identifiers re-hashed."
+}

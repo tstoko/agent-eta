@@ -1,0 +1,382 @@
+[
+  {
+    "batch_id": "4ecdc491e9b75997f272015d173c4f6a",
+    "manifest": {
+      "approved_uses": [
+        "local_research",
+        "derived_model_training",
+        "redistributed_sample"
+      ],
+      "artifact_id": "nl2bash_qwen3_0_6b_20260328",
+      "artifact_uri": "https://huggingface.co/datasets/pagarsky/agent-trace/resolve/4b05b2f00eea267a5bb4d841c228059d1bf9ac0c/datasets/nl2bash_0_6B_20260328T133144Z.jsonl",
+      "catalogue_version": 1,
+      "dataset_version": "history-1.0",
+      "extraction_mode": "metadata_only",
+      "input_kind": "pinned_artifact",
+      "known_limitations": [
+        "Small local workload: Qwen3 0.6B/1.7B on llama.cpp; do not generalise without stratification.",
+        "Span start_ns/end_ns are a monotonic clock: durations only, no absolute span times.",
+        "timestamp_utc meaning (run start vs end) is undocumented; used only as a split anchor.",
+        "No task-success field; run outcome is unknown. LLM step durations are null upstream."
+      ],
+      "licence": "Apache-2.0",
+      "quarantine_by_reason": {},
+      "rights_digest": "b9987042745be081ea26b252368aeeab01d1b4897911359f45b52ef3820e4726",
+      "rights_status": "metadata_only",
+      "rows_accepted": 665,
+      "rows_quarantined": 0,
+      "rows_read": 200,
+      "sha256": "15ce46f5ad2a26de02f86c030bb1c9e174f65cdfedcb1490e642ac5c6ba519e6",
+      "source_id": "agenttrace",
+      "source_kind": "public_dataset",
+      "source_revision": "4b05b2f00eea267a5bb4d841c228059d1bf9ac0c",
+      "source_uri": "https://huggingface.co/datasets/pagarsky/agent-trace",
+      "time_semantics": {
+        "agenttrace_monotonic_span": 465,
+        "agenttrace_total_duration": 200
+      },
+      "transform_version": "agenttrace_v1@1.0.0",
+      "upstream_sha256": "15ce46f5ad2a26de02f86c030bb1c9e174f65cdfedcb1490e642ac5c6ba519e6"
+    },
+    "quality_report": {
+      "batch_id": "4ecdc491e9b75997f272015d173c4f6a",
+      "input_kind": "pinned_artifact",
+      "quality_flags": {},
+      "quarantine_by_reason": {},
+      "records_by_target_type": {
+        "agent_session": {
+          "duration_missing": 0,
+          "duration_seconds": {
+            "p0": 4.18119625,
+            "p10": 6.600987141600001,
+            "p100": 2553.495658209,
+            "p50": 16.0347536035,
+            "p90": 36.8588411628,
+            "p99": 640.2496827039869
+          },
+          "missing_rate": {
+            "context_length": 0.0,
+            "dataset_name": 0.0,
+            "hw_cpu": 0.0,
+            "hw_machine": 0.0,
+            "max_steps": 0.0,
+            "model_artifact": 0.0,
+            "model_id": 0.0,
+            "quantization": 0.0,
+            "serving_engine": 0.0
+          },
+          "outcome_completion": {
+            "unknown/observed": 200
+          },
+          "records": 200,
+          "timestamp_quality": {
+            "unverified_anchor": 200
+          },
+          "unverified_or_unknown_terminal": 200
+        },
+        "tool_call": {
+          "duration_missing": 0,
+          "duration_seconds": {
+            "p0": 1.042e-06,
+            "p10": 3.75e-06,
+            "p100": 3.948288625,
+            "p50": 0.019256083,
+            "p90": 0.0280815,
+            "p99": 0.08050357312000013
+          },
+          "missing_rate": {
+            "model_id": 0.0,
+            "span_index": 0.0,
+            "tool_name": 0.0
+          },
+          "outcome_completion": {
+            "failure/confirmed": 161,
+            "success/confirmed": 304
+          },
+          "records": 465,
+          "timestamp_quality": {
+            "monotonic_ns": 465
+          },
+          "unverified_or_unknown_terminal": 0
+        }
+      },
+      "rows_read": 200,
+      "source_id": "agenttrace",
+      "suspected_cross_source_duplicates": 0
+    }
+  },
+  {
+    "batch_id": "c99ff30a0d984f7487fbf03426467876",
+    "manifest": {
+      "approved_uses": [
+        "local_research",
+        "derived_model_training",
+        "redistributed_sample"
+      ],
+      "artifact_id": "week_2026-05-17_day_2026-05-20",
+      "artifact_uri": "https://huggingface.co/datasets/harvardMadsys/freeinference_agentic_trace/resolve/bb26cf72c9c20f2b05f765d88548156a74d3c253/release/2026-05-17_2026-05-23/traces/2026-05-20.jsonl.zst",
+      "catalogue_version": 1,
+      "dataset_version": "history-1.0",
+      "extraction_mode": "metadata_only",
+      "input_kind": "pinned_artifact",
+      "known_limitations": [
+        "Timing is measured at the inference gateway, not inside the agent harness.",
+        "Session start/end is first request start to last request end; includes tool and human-wait gaps; no session success flag.",
+        "Tool latency_ms is the gap until the next LLM request, not isolated tool execution time.",
+        "Providers are anonymised letters; model names are requested-model strings.",
+        "Nested subagents are trace nesting, not finish-to-start scheduling dependencies.",
+        "Sessions crossing a week boundary are split upstream."
+      ],
+      "licence": "CC-BY-4.0",
+      "quarantine_by_reason": {},
+      "rights_digest": "b9987042745be081ea26b252368aeeab01d1b4897911359f45b52ef3820e4726",
+      "rights_status": "metadata_only",
+      "rows_accepted": 775,
+      "rows_quarantined": 0,
+      "rows_read": 17,
+      "sha256": "ea26af1a19b0b33ee40d89f5007bfd67f66cf4ee574f8b8b2819b6b16865ec38",
+      "source_id": "harvard_freeinference",
+      "source_kind": "public_dataset",
+      "source_revision": "bb26cf72c9c20f2b05f765d88548156a74d3c253",
+      "source_uri": "https://huggingface.co/datasets/harvardMadsys/freeinference_agentic_trace",
+      "time_semantics": {
+        "fi_gateway_request": 383,
+        "fi_gateway_session_span": 19,
+        "fi_tool_to_next_request_gap": 373
+      },
+      "transform_version": "freeinference_trace_v1@1.0.0",
+      "upstream_sha256": "ea26af1a19b0b33ee40d89f5007bfd67f66cf4ee574f8b8b2819b6b16865ec38"
+    },
+    "quality_report": {
+      "batch_id": "c99ff30a0d984f7487fbf03426467876",
+      "input_kind": "pinned_artifact",
+      "quality_flags": {},
+      "quarantine_by_reason": {},
+      "records_by_target_type": {
+        "agent_session": {
+          "duration_missing": 0,
+          "duration_seconds": {
+            "p0": 40.832,
+            "p10": 135.2448,
+            "p100": 35004.564,
+            "p50": 783.791,
+            "p90": 9213.692599999995,
+            "p99": 31218.748380000005
+          },
+          "missing_rate": {
+            "harness": 0.0,
+            "model_id": 1.0,
+            "subagent_depth": 0.0
+          },
+          "outcome_completion": {
+            "unknown/unverified": 19
+          },
+          "records": 19,
+          "timestamp_quality": {
+            "epoch_ms": 19
+          },
+          "unverified_or_unknown_terminal": 19
+        },
+        "model_call": {
+          "duration_missing": 0,
+          "duration_seconds": {
+            "p0": 0.904,
+            "p10": 1.9664000000000001,
+            "p100": 65.061,
+            "p50": 5.824,
+            "p90": 16.2152,
+            "p99": 39.409180000000006
+          },
+          "missing_rate": {
+            "cached_input_tokens": 0.5013,
+            "input_tokens": 0.0,
+            "model_id": 0.0,
+            "n_messages": 0.0,
+            "n_tool_definitions": 0.0,
+            "step": 0.0,
+            "step_trigger": 0.0,
+            "stream": 0.0,
+            "subagent_depth": 0.0,
+            "turn_index": 0.0
+          },
+          "outcome_completion": {
+            "success/confirmed": 383
+          },
+          "records": 383,
+          "timestamp_quality": {
+            "epoch_ms": 383
+          },
+          "unverified_or_unknown_terminal": 0
+        },
+        "tool_call": {
+          "duration_missing": 2,
+          "duration_seconds": {
+            "p0": 0.329,
+            "p10": 0.408,
+            "p100": 246.972,
+            "p50": 3.547,
+            "p90": 6.211,
+            "p99": 46.32040000000015
+          },
+          "missing_rate": {
+            "model_id": 1.0,
+            "n_programs": 0.0,
+            "tool_category": 0.0,
+            "tool_name": 0.0
+          },
+          "outcome_completion": {
+            "failure/confirmed": 1,
+            "success/confirmed": 370,
+            "unknown/unverified": 2
+          },
+          "records": 373,
+          "timestamp_quality": {
+            "reported_duration": 373
+          },
+          "unverified_or_unknown_terminal": 2
+        }
+      },
+      "rows_read": 17,
+      "source_id": "harvard_freeinference",
+      "suspected_cross_source_duplicates": 0
+    }
+  },
+  {
+    "batch_id": "993eabdb8e49adcc178b887098a57d4d",
+    "manifest": {
+      "approved_uses": [
+        "local_research",
+        "derived_model_training",
+        "redistributed_sample"
+      ],
+      "artifact_id": "release_v0.0.1_jsonl",
+      "artifact_uri": "https://github.com/uw-syfi/TraceLab/releases/download/v0.0.1/syfi_coding_trace.jsonl.gz",
+      "catalogue_version": 1,
+      "dataset_version": "history-1.0",
+      "extraction_mode": "metadata_only",
+      "input_kind": "pinned_artifact",
+      "known_limitations": [
+        "Timestamps come from local Claude Code / Codex session logs (client clock), not provider servers.",
+        "LLM round duration is a proxy: latest input event before first output event to last output event.",
+        "No explicit round finish flag; completion is 'observed' from output events.",
+        "Coding-agent workload from 43 pseudonymous developers; not representative of consumer chat.",
+        "Website aggregate counts differ from this pinned release; only measured counts are reported."
+      ],
+      "licence": "CC-BY-4.0",
+      "quarantine_by_reason": {
+        "implausible_duration": 6,
+        "no_input_event_before_output": 36476,
+        "zero_duration": 2465
+      },
+      "rights_digest": "b9987042745be081ea26b252368aeeab01d1b4897911359f45b52ef3820e4726",
+      "rights_status": "metadata_only",
+      "rows_accepted": 704008,
+      "rows_quarantined": 38947,
+      "rows_read": 357161,
+      "sha256": "9d265eae69a31cae203848bea936f018148eed7ca8bf56050c5abe96da0b4e6b",
+      "source_id": "uw_syfi_tracelab",
+      "source_kind": "public_dataset",
+      "source_revision": "v0.0.1",
+      "source_uri": "https://github.com/uw-syfi/TraceLab",
+      "time_semantics": {
+        "syfi_client_observed_generation": 317706,
+        "syfi_client_tool_wall": 382050,
+        "syfi_session_span": 4252
+      },
+      "transform_version": "syfi_rounds_v1@1.0.0",
+      "upstream_sha256": "9d265eae69a31cae203848bea936f018148eed7ca8bf56050c5abe96da0b4e6b"
+    },
+    "quality_report": {
+      "batch_id": "993eabdb8e49adcc178b887098a57d4d",
+      "input_kind": "pinned_artifact",
+      "quality_flags": {},
+      "quarantine_by_reason": {
+        "implausible_duration": 6,
+        "no_input_event_before_output": 36476,
+        "zero_duration": 2465
+      },
+      "records_by_target_type": {
+        "agent_session": {
+          "duration_missing": 0,
+          "duration_seconds": {
+            "p0": 0.017,
+            "p10": 11.831100000000001,
+            "p100": 2328916.791,
+            "p50": 302.055,
+            "p90": 20842.173900000013,
+            "p99": 669868.8181099991
+          },
+          "missing_rate": {
+            "harness": 0.0,
+            "model_id": 1.0
+          },
+          "outcome_completion": {
+            "unknown/unverified": 4252
+          },
+          "records": 4252,
+          "timestamp_quality": {
+            "iso_ms": 4252
+          },
+          "unverified_or_unknown_terminal": 4252
+        },
+        "model_call": {
+          "duration_missing": 0,
+          "duration_seconds": {
+            "p0": 0.001,
+            "p10": 2.469,
+            "p100": 148737.055,
+            "p50": 5.788,
+            "p90": 22.4145,
+            "p99": 85.56235000000015
+          },
+          "missing_rate": {
+            "current_input_chars": 0.0,
+            "first_input_event_type": 0.0,
+            "input_tokens": 0.0,
+            "model_id": 0.0,
+            "newly_append_tokens": 0.0,
+            "prefix_tokens": 0.0,
+            "round_index": 0.0
+          },
+          "outcome_completion": {
+            "success/observed": 317706
+          },
+          "records": 317706,
+          "timestamp_quality": {
+            "iso_ms": 317706
+          },
+          "unverified_or_unknown_terminal": 0
+        },
+        "tool_call": {
+          "duration_missing": 596,
+          "duration_seconds": {
+            "p0": 0.0,
+            "p10": 0.026,
+            "p100": 154088.912,
+            "p50": 0.191,
+            "p90": 8.42070000000001,
+            "p99": 180.03446999999997
+          },
+          "missing_rate": {
+            "input_chars": 0.0,
+            "model_id": 1.0,
+            "tool_name": 0.0
+          },
+          "outcome_completion": {
+            "failure/observed": 19950,
+            "success/observed": 361504,
+            "unknown/unverified": 596
+          },
+          "records": 382050,
+          "timestamp_quality": {
+            "iso_ms": 382050
+          },
+          "unverified_or_unknown_terminal": 596
+        }
+      },
+      "rows_read": 357161,
+      "source_id": "uw_syfi_tracelab",
+      "suspected_cross_source_duplicates": 0
+    }
+  }
+]

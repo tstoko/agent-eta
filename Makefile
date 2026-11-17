@@ -1,23 +1,40 @@
-.PHONY: setup lint typecheck test check migrate serve demo openapi up down
+.PHONY: setup lint typecheck test check migrate serve demo openapi up down \
+	data-sources data-fixtures data-import-fixtures attribution
+
+# Workspace sources on PYTHONPATH: makes every command independent of editable-install .pth
+# files, which this uv version can leave flagged hidden on macOS (Python then skips them).
+#: Relative paths (make runs from the repo root; the checkout path may contain spaces).
+export PYTHONPATH := packages/schemas/src:packages/data_sources/src:packages/data_pipeline/src:packages/evaluation/src:services/api/src
+RUN := uv run --no-sync
 
 setup:      ## install all workspace packages + dev tools
 	uv sync --all-packages
 lint:
-	uv run ruff check . && uv run ruff format --check .
+	$(RUN) ruff check . && $(RUN) ruff format --check .
 typecheck:
-	uv run mypy
+	$(RUN) mypy
 test:
-	uv run pytest
+	$(RUN) pytest
 check: lint typecheck test
 migrate:
-	uv run eta-api migrate
+	$(RUN) eta-api migrate
 serve:      ## dev server; set ETA_AUTH_MODE=local for keyless loopback use
-	uv run eta-api serve --reload
+	$(RUN) eta-api serve --reload
 demo:
-	uv run python examples/sample_task_flow/demo.py
+	$(RUN) python examples/sample_task_flow/demo.py
 openapi:
-	uv run eta-api openapi > docs/openapi.json
+	$(RUN) eta-api openapi > docs/openapi.json
 up:
 	docker compose -f infra/docker-compose.yml up --build -d
 down:
 	docker compose -f infra/docker-compose.yml down
+
+# --- M1.5 data workstream (never downloads implicitly) ---
+data-sources:
+	$(RUN) eta-data sources list
+data-import-fixtures: migrate  ## import the committed metadata-only fixtures
+	$(RUN) eta-data import harvard_freeinference --fixture tests/fixtures/sources/harvard_freeinference
+	$(RUN) eta-data import uw_syfi_tracelab --fixture tests/fixtures/sources/uw_syfi_tracelab
+	$(RUN) eta-data import agenttrace --fixture tests/fixtures/sources/agenttrace
+attribution:
+	$(RUN) eta-data attribution

@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -151,3 +152,172 @@ class TaskDependency(Base):
     downstream_task_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     upstream_task_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     run_id: Mapped[str] = mapped_column(String(128))
+
+
+# --- M1.5: public trace sourcing, provenance and evaluation ---------------------------------
+# Public-dataset records live in their own namespace and never reference workspace event tables.
+
+
+class DataSourceRow(Base):
+    """Snapshot of a catalogue entry as synced into the database."""
+
+    __tablename__ = "data_sources"
+
+    source_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    licence: Mapped[str] = mapped_column(String(80))
+    rights_status: Mapped[str] = mapped_column(String(32))
+    approved_uses: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    rights_digest: Mapped[str] = mapped_column(String(64))
+    catalogue_version: Mapped[int] = mapped_column(Integer)
+    entry: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    synced_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class DatasetRights(Base):
+    """Append-only history of rights decisions (one row per distinct decision)."""
+
+    __tablename__ = "dataset_rights"
+    __table_args__ = (UniqueConstraint("source_id", "rights_digest", name="uq_rights_decision"),)
+
+    id: Mapped[int] = mapped_column(BigId, primary_key=True, autoincrement=True)
+    source_id: Mapped[str] = mapped_column(ForeignKey("data_sources.source_id"))
+    rights_status: Mapped[str] = mapped_column(String(32))
+    approved_uses: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    reviewed_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    reviewed_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    rights_digest: Mapped[str] = mapped_column(String(64))
+    recorded_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class ImportBatch(Base):
+    __tablename__ = "import_batches"
+
+    batch_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    source_id: Mapped[str] = mapped_column(ForeignKey("data_sources.source_id"), index=True)
+    artifact_id: Mapped[str] = mapped_column(String(200))
+    source_revision: Mapped[str] = mapped_column(String(200))
+    #: sha256 of the file actually read (pinned artifact or committed fixture).
+    input_sha256: Mapped[str] = mapped_column(String(64))
+    #: sha256 of the upstream pinned artifact the input derives from.
+    upstream_sha256: Mapped[str] = mapped_column(String(64))
+    input_kind: Mapped[str] = mapped_column(String(32))  # pinned_artifact | fixture
+    parser_id: Mapped[str] = mapped_column(String(80))
+    parser_version: Mapped[str] = mapped_column(String(32))
+    extraction_mode: Mapped[str] = mapped_column(String(32), default="metadata_only")
+    rights_digest: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="running")
+    lines_committed: Mapped[int] = mapped_column(BigInteger, default=0)
+    rows_read: Mapped[int] = mapped_column(BigInteger, default=0)
+    records_accepted: Mapped[int] = mapped_column(BigInteger, default=0)
+    records_duplicate: Mapped[int] = mapped_column(BigInteger, default=0)
+    records_quarantined: Mapped[int] = mapped_column(BigInteger, default=0)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    manifest: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+
+
+class ImportError_(Base):
+    """Quarantined items: reason code and hashed reference only, never raw content."""
+
+    __tablename__ = "import_errors"
+    __table_args__ = (
+        UniqueConstraint("batch_id", "line_no", "reason", "ref", name="uq_import_error"),
+    )
+
+    id: Mapped[int] = mapped_column(BigId, primary_key=True, autoincrement=True)
+    batch_id: Mapped[str] = mapped_column(ForeignKey("import_batches.batch_id"), index=True)
+    line_no: Mapped[int] = mapped_column(BigInteger)
+    reason: Mapped[str] = mapped_column(String(80))
+    ref: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class DatasetRecord(Base):
+    __tablename__ = "dataset_records"
+    __table_args__ = (
+        Index("ix_records_src_target_time", "source_id", "target_type", "reference_time"),
+        Index("ix_records_group", "group_key"),
+        Index("ix_records_batch", "import_batch_id"),
+        Index("ix_records_ns", "namespace", "workspace_id"),
+        Index("ix_records_target_start", "target_type", "started_at"),
+    )
+
+    #: sha256(source_id | source_revision | record_key): stable across replays.
+    record_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    #: "public" for public datasets; tenant data would use "workspace" + workspace_id.
+    namespace: Mapped[str] = mapped_column(String(16), default="public")
+    workspace_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    source_id: Mapped[str] = mapped_column(ForeignKey("data_sources.source_id"))
+    source_revision: Mapped[str] = mapped_column(String(200))
+    import_batch_id: Mapped[str] = mapped_column(ForeignKey("import_batches.batch_id"))
+    transform_version: Mapped[str] = mapped_column(String(80))
+    schema_version: Mapped[str] = mapped_column(String(32))
+    record_key: Mapped[str] = mapped_column(String(200))
+    parent_record_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    group_key: Mapped[str] = mapped_column(String(64))
+    actor_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    target_type: Mapped[str] = mapped_column(String(32))
+    time_semantics: Mapped[str] = mapped_column(String(80))
+    reference_time: Mapped[datetime] = mapped_column(UTCDateTime())
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    timestamp_quality: Mapped[str] = mapped_column(String(32))
+    outcome: Mapped[str] = mapped_column(String(16))
+    completion_verification: Mapped[str] = mapped_column(String(16))
+    provider: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    model_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    harness: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    task_category: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    features: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    post_hoc: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    missing: Mapped[dict[str, str]] = mapped_column(JSONType, default=dict)
+    quality_flags: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    data_rights_scope: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class DataQualityReport(Base):
+    __tablename__ = "data_quality_reports"
+
+    id: Mapped[int] = mapped_column(BigId, primary_key=True, autoincrement=True)
+    batch_id: Mapped[str] = mapped_column(ForeignKey("import_batches.batch_id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    report: Mapped[dict[str, Any]] = mapped_column(JSONType)
+
+
+class TrainingSnapshot(Base):
+    """Immutable, content-addressed cohort of rights-eligible records."""
+
+    __tablename__ = "training_snapshots"
+
+    snapshot_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    definition: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    card: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    record_count: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class TrainingSnapshotRecord(Base):
+    __tablename__ = "training_snapshot_records"
+
+    snapshot_id: Mapped[str] = mapped_column(
+        ForeignKey("training_snapshots.snapshot_id", ondelete="CASCADE"), primary_key=True
+    )
+    record_id: Mapped[str] = mapped_column(
+        ForeignKey("dataset_records.record_id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class EvaluationRun(Base):
+    __tablename__ = "evaluation_runs"
+
+    run_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    snapshot_id: Mapped[str] = mapped_column(ForeignKey("training_snapshots.snapshot_id"))
+    evaluator_version: Mapped[str] = mapped_column(String(32))
+    config: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    results: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

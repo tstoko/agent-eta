@@ -1,0 +1,253 @@
+{
+  "config": {
+    "min_n": 30,
+    "snapshot_id": "fbb5f1ddd7abac4d436a72c468ee3073e05b8521814b1d1004e64111fae084ff",
+    "train_fraction": 0.7
+  },
+  "results": {
+    "by_source": {
+      "harvard_freeinference": {
+        "baselines": {
+          "global_quantiles": {
+            "abstain_rate": 0.0,
+            "actual_median_s": 4.886,
+            "cohort_levels": {
+              "global": 69
+            },
+            "coverage_p10_p90": 0.7971014492753623,
+            "coverage_p20_p80": 0.5217391304347826,
+            "description": "Empirical train quantiles, all records",
+            "mae_s": 6.056304347826087,
+            "mean_width_p10_p90_s": 14.079099999999999,
+            "median_ae_s": 2.8360000000000003,
+            "median_signed_error_s": 1.1870000000000003,
+            "n_predicted": 69,
+            "n_test": 69,
+            "pinball_p50": 3.0281521739130435,
+            "pinball_p80": 3.4014394202898552,
+            "pinball_p90": 2.708193478260869
+          },
+          "model_x_input_bucket": {
+            "abstain_rate": 0.0,
+            "actual_median_s": 4.886,
+            "cohort_levels": {
+              "global": 17,
+              "level0": 36,
+              "level1": 16
+            },
+            "coverage_p10_p90": 0.6086956521739131,
+            "coverage_p20_p80": 0.36231884057971014,
+            "description": "Per (model_id, log2 input-token bucket) -> model -> global backoff",
+            "mae_s": 6.309840579710144,
+            "mean_width_p10_p90_s": 13.483434782608699,
+            "median_ae_s": 3.4119999999999995,
+            "median_signed_error_s": 0.5619999999999998,
+            "n_predicted": 69,
+            "n_test": 69,
+            "pinball_p50": 3.154920289855072,
+            "pinball_p80": 3.5800063768115944,
+            "pinball_p90": 2.8963685507246377
+          },
+          "per_harness": {
+            "abstain_rate": 0.0,
+            "actual_median_s": 4.886,
+            "cohort_levels": {
+              "level0": 69
+            },
+            "coverage_p10_p90": 0.6521739130434783,
+            "coverage_p20_p80": 0.4492753623188406,
+            "description": "Per harness quantiles; global fallback below min_n",
+            "mae_s": 5.995949275362319,
+            "mean_width_p10_p90_s": 12.684681159420293,
+            "median_ae_s": 3.0589999999999997,
+            "median_signed_error_s": 0.3204999999999991,
+            "n_predicted": 69,
+            "n_test": 69,
+            "pinball_p50": 2.9979746376811596,
+            "pinball_p80": 3.274361739130435,
+            "pinball_p90": 2.742063478260869
+          },
+          "per_model": {
+            "abstain_rate": 0.0,
+            "actual_median_s": 4.886,
+            "cohort_levels": {
+              "global": 17,
+              "level0": 52
+            },
+            "coverage_p10_p90": 0.6666666666666666,
+            "coverage_p20_p80": 0.43478260869565216,
+            "description": "Per model_id quantiles; global fallback below min_n",
+            "mae_s": 6.092586956521739,
+            "mean_width_p10_p90_s": 13.453931884057969,
+            "median_ae_s": 3.0249999999999995,
+            "median_signed_error_s": 0.41549999999999976,
+            "n_predicted": 69,
+            "n_test": 69,
+            "pinball_p50": 3.0462934782608695,
+            "pinball_p80": 3.454580869565217,
+            "pinball_p90": 2.7114213043478257
+          }
+        },
+        "cutoff": "2026-05-20T20:01:08.588000+00:00",
+        "dropped_train_rows_after_cutoff": 0,
+        "n_groups": 17,
+        "n_rows": 383,
+        "n_test": 69,
+        "n_test_groups": 5,
+        "n_train": 314,
+        "n_train_groups": 12
+      },
+      "uw_syfi_tracelab": {
+        "baselines": {
+          "global_quantiles": {
+            "abstain_rate": 0.0,
+            "actual_median_s": 5.717,
+            "cohort_levels": {
+              "global": 79936
+            },
+            "coverage_p10_p90": 0.807033126501201,
+            "coverage_p20_p80": 0.59677742193755,
+            "description": "Empirical train quantiles, all records",
+            "mae_s": 9.389684960468374,
+            "mean_width_p10_p90_s": 18.892,
+            "median_ae_s": 2.7849999999999997,
+            "median_signed_error_s": 0.040000000000000036,
+            "n_predicted": 79936,
+            "n_test": 79936,
+            "pinball_p50": 4.694842480234187,
+            "pinball_p80": 5.966824992994395,
+            "pinball_p90": 5.441015253452762
+          },
+          "model_x_input_bucket": {
+            "abstain_rate": 0.0,
+            "actual_median_s": 5.717,
+            "cohort_levels": {
+              "global": 10869,
+              "level0": 69022,
+              "level1": 45
+            },
+            "coverage_p10_p90": 0.8077837269815853,
+            "coverage_p20_p80": 0.6051341072858286,
+            "description": "Per (model_id, log2 input-token bucket) -> model -> global backoff",
+            "mae_s": 9.27159613941153,
+            "mean_width_p10_p90_s": 22.369665028272625,
+            "median_ae_s": 2.8919999999999995,
+            "median_signed_error_s": 0.08749999999999991,
+            "n_predicted": 79936,
+            "n_test": 79936,
+            "pinball_p50": 4.635798069705765,
+            "pinball_p80": 5.871630662530024,
+            "pinball_p90": 5.319480982410928
+          },
+          "per_harness": {
+            "abstain_rate": 0.0,
+            "actual_median_s": 5.717,
+            "cohort_levels": {
+              "level0": 79936
+            },
+            "coverage_p10_p90": 0.8255729583666933,
+            "coverage_p20_p80": 0.606872998398719,
+            "description": "Per harness quantiles; global fallback below min_n",
+            "mae_s": 9.38604310948759,
+            "mean_width_p10_p90_s": 21.785011576761427,
+            "median_ae_s": 2.6679999999999997,
+            "median_signed_error_s": -0.137,
+            "n_predicted": 79936,
+            "n_test": 79936,
+            "pinball_p50": 4.693021554743795,
+            "pinball_p80": 5.960718425740592,
+            "pinball_p90": 5.393857193755004
+          },
+          "per_model": {
+            "abstain_rate": 0.0,
+            "actual_median_s": 5.717,
+            "cohort_levels": {
+              "global": 10869,
+              "level0": 69067
+            },
+            "coverage_p10_p90": 0.8096977582065652,
+            "coverage_p20_p80": 0.6008306645316253,
+            "description": "Per model_id quantiles; global fallback below min_n",
+            "mae_s": 9.321474273168535,
+            "mean_width_p10_p90_s": 23.54968569605685,
+            "median_ae_s": 2.9882500000000003,
+            "median_signed_error_s": 0.3250000000000002,
+            "n_predicted": 79936,
+            "n_test": 79936,
+            "pinball_p50": 4.660737136584268,
+            "pinball_p80": 5.9567880934747794,
+            "pinball_p90": 5.415957132706165
+          }
+        },
+        "cutoff": "2026-05-15T08:32:01.144000+00:00",
+        "dropped_train_rows_after_cutoff": 6535,
+        "n_groups": 4258,
+        "n_rows": 317706,
+        "n_test": 79936,
+        "n_test_groups": 1277,
+        "n_train": 231235,
+        "n_train_groups": 2981
+      }
+    },
+    "evaluator_version": "baseline-eval-1.0.0",
+    "min_n": 30,
+    "quantiles": [
+      0.1,
+      0.2,
+      0.5,
+      0.8,
+      0.9
+    ],
+    "train_fraction": 0.7
+  },
+  "run_id": "20717a4f3db52e9b0b85f243fcf444d62d9791e9c1a7d576c60888dda3aaa6e4",
+  "snapshot": {
+    "card": {
+      "excluded_by_reason": {},
+      "records": 318089,
+      "records_by_source": {
+        "harvard_freeinference": 383,
+        "uw_syfi_tracelab": 317706
+      },
+      "sources": {
+        "harvard_freeinference": {
+          "attribution": "FreeInference Agentic Trace, Harvard MaDSys (Nixon, Tian, Zheng, Gunawi, Yang), CC BY 4.0, https://huggingface.co/datasets/harvardMadsys/freeinference_agentic_trace. Modified: metadata-only projection, identifiers re-hashed.",
+          "known_limitations": [
+            "Timing is measured at the inference gateway, not inside the agent harness.",
+            "Session start/end is first request start to last request end; includes tool and human-wait gaps; no session success flag.",
+            "Tool latency_ms is the gap until the next LLM request, not isolated tool execution time.",
+            "Providers are anonymised letters; model names are requested-model strings.",
+            "Nested subagents are trace nesting, not finish-to-start scheduling dependencies.",
+            "Sessions crossing a week boundary are split upstream."
+          ],
+          "licence": "CC-BY-4.0",
+          "rights_status": "metadata_only"
+        },
+        "uw_syfi_tracelab": {
+          "attribution": "SyFI TraceLab public coding trace, SyFI Lab, University of Washington, CC BY 4.0, https://github.com/uw-syfi/TraceLab (release v0.0.1). Modified: metadata-only projection, identifiers re-hashed.",
+          "known_limitations": [
+            "Timestamps come from local Claude Code / Codex session logs (client clock), not provider servers.",
+            "LLM round duration is a proxy: latest input event before first output event to last output event.",
+            "No explicit round finish flag; completion is 'observed' from output events.",
+            "Coding-agent workload from 43 pseudonymous developers; not representative of consumer chat.",
+            "Website aggregate counts differ from this pinned release; only measured counts are reported."
+          ],
+          "licence": "CC-BY-4.0",
+          "rights_status": "metadata_only"
+        }
+      }
+    },
+    "definition": {
+      "catalogue_digest": "7ea204c13bdcfd1149d7565129a69a4c81f7542975f8dbad917537dd00188e75",
+      "catalogue_version": 1,
+      "label": "successful duration (outcome=success, completion in confirmed|observed)",
+      "namespace": "public",
+      "required_use": "derived_model_training",
+      "sources_requested": "all",
+      "target_type": "model_call",
+      "time_semantics": "all"
+    },
+    "name": "m1.5 model_call baseline",
+    "snapshot_id": "fbb5f1ddd7abac4d436a72c468ee3073e05b8521814b1d1004e64111fae084ff"
+  }
+}

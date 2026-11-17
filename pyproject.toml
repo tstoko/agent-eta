@@ -3,17 +3,32 @@ name = "agent-eta-workspace"
 version = "0.0.0"
 description = "Universal AI ETA monorepo (development workspace root)"
 requires-python = ">=3.12"
-dependencies = ["eta-schemas", "eta-api"]
+dependencies = [
+  "eta-schemas",
+  "eta-api",
+  "eta-data-sources",
+  "eta-data-pipeline",
+  "eta-evaluation",
+]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["packages/schemas", "services/api"]
+members = [
+  "packages/schemas",
+  "packages/data_sources",
+  "packages/data_pipeline",
+  "packages/evaluation",
+  "services/api",
+]
 
 [tool.uv.sources]
 eta-schemas = { workspace = true }
 eta-api = { workspace = true }
+eta-data-sources = { workspace = true }
+eta-data-pipeline = { workspace = true }
+eta-evaluation = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -35,13 +50,34 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-mypy_path = ["packages/schemas/src", "services/api/src"]
-packages = ["eta_schemas", "eta_api"]
+mypy_path = [
+  "packages/schemas/src",
+  "packages/data_sources/src",
+  "packages/data_pipeline/src",
+  "packages/evaluation/src",
+  "services/api/src",
+]
+packages = ["eta_schemas", "eta_api", "eta_data_sources", "eta_data_pipeline", "eta_evaluation"]
 
 [[tool.mypy.overrides]]
-module = ["alembic.*"]
+module = ["alembic.*", "zstandard.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["packages/schemas/tests", "services/api/tests"]
+testpaths = [
+  "packages/schemas/tests",
+  "packages/data_sources/tests",
+  "packages/data_pipeline/tests",
+  "packages/evaluation/tests",
+  "services/api/tests",
+]
+# Explicit src paths keep tests working even if editable-install .pth files are skipped
+# (macOS can flag them hidden; see README).
+pythonpath = [
+  "packages/schemas/src",
+  "packages/data_sources/src",
+  "packages/data_pipeline/src",
+  "packages/evaluation/src",
+  "services/api/src",
+]
 addopts = "-q"

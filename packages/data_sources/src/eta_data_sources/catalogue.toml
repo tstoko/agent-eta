@@ -1,0 +1,158 @@
+# Source catalogue (DATA_INGESTION.md §2, §4). Versioned: bump `catalogue_version` on any change.
+#
+# rights_status: approved | metadata_only | review_required | rejected   (deny by default)
+# approved_uses: local_research | derived_model_training | redistributed_sample
+#                | hosted_production | cross_tenant_pooling
+#
+# Every pinned value below was measured on 2026-11-17 from the upstream host (HF API `paths-info`
+# LFS sha256, GitHub release asset digest) and re-verified locally after download. Card-level
+# aggregate counts are deliberately NOT recorded as facts about our pinned artifacts.
+
+catalogue_version = 1
+
+[[sources]]
+source_id = "harvard_freeinference"
+title = "FreeInference Agentic Trace (Harvard MaDSys)"
+source_kind = "public_dataset"
+source_uri = "https://huggingface.co/datasets/harvardMadsys/freeinference_agentic_trace"
+licence = "CC-BY-4.0"
+licence_evidence = "Dataset card front matter `license: cc-by-4.0` and License section at revision bb26cf72c9c20f2b05f765d88548156a74d3c253"
+rights_status = "metadata_only"
+approved_uses = ["local_research", "derived_model_training", "redistributed_sample"]
+rights_reviewed_by = "project owner (approved in chat)"
+rights_reviewed_at = "2026-11-17"
+rights_notes = "Metadata-only projection. No message text is released upstream; block_ids and placeholder tool arguments are still dropped. Attribution required (CC BY 4.0)."
+attribution = "FreeInference Agentic Trace, Harvard MaDSys (Nixon, Tian, Zheng, Gunawi, Yang), CC BY 4.0, https://huggingface.co/datasets/harvardMadsys/freeinference_agentic_trace. Modified: metadata-only projection, identifiers re-hashed."
+citation = "Nixon et al., From Requests to Sessions: A Large-Scale Characterization of Human-Driven Agentic Workloads, 2026, doi:10.5281/zenodo.23903440"
+parser = "freeinference_trace_v1"
+capabilities = { has_confirmed_finish = true, has_real_tool_spans = false, has_retries = false, has_explicit_dependencies = false }
+known_limitations = [
+  "Timing is measured at the inference gateway, not inside the agent harness.",
+  "Session start/end is first request start to last request end; includes tool and human-wait gaps; no session success flag.",
+  "Tool latency_ms is the gap until the next LLM request, not isolated tool execution time.",
+  "Providers are anonymised letters; model names are requested-model strings.",
+  "Nested subagents are trace nesting, not finish-to-start scheduling dependencies.",
+  "Sessions crossing a week boundary are split upstream.",
+]
+
+  [[sources.artifacts]]
+  artifact_id = "week_2026-05-17_day_2026-05-20"
+  uri = "https://huggingface.co/datasets/harvardMadsys/freeinference_agentic_trace/resolve/bb26cf72c9c20f2b05f765d88548156a74d3c253/release/2026-05-17_2026-05-23/traces/2026-05-20.jsonl.zst"
+  revision = "bb26cf72c9c20f2b05f765d88548156a74d3c253"
+  path = "release/2026-05-17_2026-05-23/traces/2026-05-20.jsonl.zst"
+  sha256 = "ea26af1a19b0b33ee40d89f5007bfd67f66cf4ee574f8b8b2819b6b16865ec38"
+  bytes = 103976
+  hash_evidence = "HF paths-info lfs.oid at the pinned revision"
+  compression = "zstd"
+
+[[sources]]
+source_id = "uw_syfi_tracelab"
+title = "SyFI TraceLab coding-agent trace (University of Washington)"
+source_kind = "public_dataset"
+source_uri = "https://github.com/uw-syfi/TraceLab"
+licence = "CC-BY-4.0"
+licence_evidence = "README License section and LICENSE-DATASET.md reference at tag v0.0.1 (data CC BY 4.0, code Apache-2.0)"
+rights_status = "metadata_only"
+approved_uses = ["local_research", "derived_model_training", "redistributed_sample"]
+rights_reviewed_by = "project owner (approved in chat)"
+rights_reviewed_at = "2026-11-17"
+rights_notes = "Upstream release is pseudonymised and strips tool inputs. We keep only timing/token/char-count metadata. Do not attempt re-identification. Attribution required (CC BY 4.0)."
+attribution = "SyFI TraceLab public coding trace, SyFI Lab, University of Washington, CC BY 4.0, https://github.com/uw-syfi/TraceLab (release v0.0.1). Modified: metadata-only projection, identifiers re-hashed."
+citation = "SyFI TraceLab, https://github.com/uw-syfi/TraceLab"
+parser = "syfi_rounds_v1"
+capabilities = { has_confirmed_finish = false, has_real_tool_spans = true, has_retries = false, has_explicit_dependencies = false }
+known_limitations = [
+  "Timestamps come from local Claude Code / Codex session logs (client clock), not provider servers.",
+  "LLM round duration is a proxy: latest input event before first output event to last output event.",
+  "No explicit round finish flag; completion is 'observed' from output events.",
+  "Coding-agent workload from 43 pseudonymous developers; not representative of consumer chat.",
+  "Website aggregate counts differ from this pinned release; only measured counts are reported.",
+]
+
+  [[sources.artifacts]]
+  artifact_id = "release_v0.0.1_jsonl"
+  uri = "https://github.com/uw-syfi/TraceLab/releases/download/v0.0.1/syfi_coding_trace.jsonl.gz"
+  revision = "v0.0.1"
+  path = "syfi_coding_trace.jsonl.gz"
+  sha256 = "9d265eae69a31cae203848bea936f018148eed7ca8bf56050c5abe96da0b4e6b"
+  bytes = 53601226
+  hash_evidence = "GitHub release asset digest"
+  compression = "gzip"
+
+[[sources]]
+source_id = "agenttrace"
+title = "AgentTrace tool-using agent telemetry (pagarsky/agent-trace)"
+source_kind = "public_dataset"
+source_uri = "https://huggingface.co/datasets/pagarsky/agent-trace"
+licence = "Apache-2.0"
+licence_evidence = "Dataset card `license: apache-2.0` and LICENSE file at revision 4b05b2f00eea267a5bb4d841c228059d1bf9ac0c; card notes upstream prompt-source (MBPP, NL2Bash/InterCode) terms also apply"
+rights_status = "metadata_only"
+approved_uses = ["local_research", "derived_model_training", "redistributed_sample"]
+rights_reviewed_by = "project owner (approved in chat)"
+rights_reviewed_at = "2026-11-17"
+rights_notes = "Upstream rows contain prompts, reasoning and tool I/O: never persisted. Only timing, exit codes, token counts and environment metadata are kept."
+attribution = "AgentTrace, Oleksii Paharskyi and Heorhii Haina, Apache-2.0, https://huggingface.co/datasets/pagarsky/agent-trace. Modified: metadata-only projection, content removed."
+citation = "Paharskyi and Haina, AgentTrace: Tool-Using Model Telemetry Dataset, 2026"
+parser = "agenttrace_v1"
+capabilities = { has_confirmed_finish = false, has_real_tool_spans = true, has_retries = false, has_explicit_dependencies = false }
+known_limitations = [
+  "Small local workload: Qwen3 0.6B/1.7B on llama.cpp; do not generalise without stratification.",
+  "Span start_ns/end_ns are a monotonic clock: durations only, no absolute span times.",
+  "timestamp_utc meaning (run start vs end) is undocumented; used only as a split anchor.",
+  "No task-success field; run outcome is unknown. LLM step durations are null upstream.",
+]
+
+  [[sources.artifacts]]
+  artifact_id = "nl2bash_qwen3_0_6b_20260328"
+  uri = "https://huggingface.co/datasets/pagarsky/agent-trace/resolve/4b05b2f00eea267a5bb4d841c228059d1bf9ac0c/datasets/nl2bash_0_6B_20260328T133144Z.jsonl"
+  revision = "4b05b2f00eea267a5bb4d841c228059d1bf9ac0c"
+  path = "datasets/nl2bash_0_6B_20260328T133144Z.jsonl"
+  sha256 = "15ce46f5ad2a26de02f86c030bb1c9e174f65cdfedcb1490e642ac5c6ba519e6"
+  bytes = 2194460
+  hash_evidence = "sha256 measured by us at download; upstream exposes only git blob oid 91d2d63261dd96d8ff7608d2121193c61acac2bd"
+  compression = "none"
+
+[[sources]]
+source_id = "exgentic_agent_llm_traces_v2"
+title = "Exgentic Agent LLM Traces v2 (chat-only)"
+source_kind = "public_dataset"
+source_uri = "https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2"
+licence = "unknown"
+licence_evidence = "No license tag on the dataset card at revision ccd4c607cb708b4bb9e043bdc63a9013df35a9bc"
+rights_status = "review_required"
+approved_uses = []
+rights_notes = "Blocked until redistribution/commercial licence is confirmed. Contains message content attributes. Parser is exercised only on a synthetic, schema-shaped fixture."
+attribution = "Exgentic Agent LLM Traces v2, https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2"
+parser = "exgentic_chat_v2"
+capabilities = { has_confirmed_finish = false, has_real_tool_spans = false, has_retries = false, has_explicit_dependencies = false }
+known_limitations = [
+  "Filtered derivative: failed retry spans are dropped and later span timestamps are shifted back.",
+  "invoke_agent and execute_tool spans are removed: cannot learn tool timing or retry rates.",
+  "execution_time semantics unverified; not used as an end-to-end duration label.",
+]
+
+[[sources]]
+source_id = "exgentic_traces_v2_full"
+title = "Exgentic full traces v2"
+source_kind = "public_dataset"
+source_uri = "https://huggingface.co/datasets/Exgentic/traces-v2"
+licence = "unknown"
+licence_evidence = "Not reviewed"
+rights_status = "review_required"
+approved_uses = []
+rights_notes = "Schema, rights and provenance not yet inspected."
+attribution = "Exgentic traces v2, https://huggingface.co/datasets/Exgentic/traces-v2"
+known_limitations = ["Not inspected."]
+
+[[sources]]
+source_id = "trace_commons_agent_traces"
+title = "Trace Commons — Agent Traces"
+source_kind = "public_dataset"
+source_uri = "https://huggingface.co/datasets/trace-commons/agent-traces"
+licence = "CC-BY-4.0"
+licence_evidence = "Dataset card `license: cc-by-4.0` at revision 112ebd4d03ce852b00e935d523107c3d0c9a65bf"
+rights_status = "review_required"
+approved_uses = []
+rights_notes = "Raw contributed coding-agent sessions may contain sensitive material despite contributor-side anonymisation; needs a privacy review before any import."
+attribution = "Trace Commons Agent Traces, https://huggingface.co/datasets/trace-commons/agent-traces, CC BY 4.0"
+known_limitations = ["Very small corpus.", "Raw session files with content."]

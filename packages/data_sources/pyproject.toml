@@ -1,0 +1,16 @@
+[project]
+name = "eta-data-sources"
+version = "0.1.0"
+description = "Rights-aware source catalogue and metadata-only trace parsers"
+requires-python = ">=3.12"
+dependencies = ["eta-schemas", "pydantic>=2.8", "zstandard>=0.23"]
+
+[tool.uv.sources]
+eta-schemas = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/eta_data_sources"]

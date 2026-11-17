@@ -1,6 +1,6 @@
 # Universal AI ETA — build handoff
 
-**Status:** M0 + M1 (Python backend) implemented: canonical events, idempotent ingestion, run/task history. No forecasting yet (M2), no browser extension or dashboard yet. See [`docs/STATUS.md`](docs/STATUS.md).
+**Status:** M0, M1 and M1.5 implemented (Python backend): canonical events and run/task history; rights-gated, metadata-only public trace imports with a reproducible baseline evaluation. No forecasting API yet (M2), no browser extension or dashboard yet. See [`docs/STATUS.md`](docs/STATUS.md).
 
 **What to give a coding agent:** Open this folder as the project requirements and instruct it to read `AGENTS.md` first. Then implement `MILESTONES.md` in order while treating `PRODUCT_SPEC.md`, `TECHNICAL_SPEC.md`, and `DATA_INGESTION.md` as the source of truth.
 
@@ -33,16 +33,27 @@ Avoid building automatic agent assignment, a marketplace, or a full SaaS billing
 
 ## Public trace data status
 
-Candidate sources have been researched, but **none have been downloaded, imported, licensed for our use, or evaluated as part of this pack**. Source-specific licensing approval is mandatory before ingestion. The most promising starting sources are Harvard FreeInference and SyFI TraceLab; Exgentic requires special handling because its chat-only version removes failed retries and tool spans. See `DATA_INGESTION.md`.
+Rights decisions are recorded in [`catalogue.toml`](packages/data_sources/src/eta_data_sources/catalogue.toml) (deny by default). As of 2026-11-17:
 
-## Quickstart (M0/M1 backend)
+| Source | Status | Imported |
+|---|---|---|
+| Harvard FreeInference (CC BY 4.0) | `metadata_only`: research, training, small samples | one pinned day (17 sessions) |
+| UW SyFI TraceLab v0.0.1 (CC BY 4.0) | `metadata_only`: research, training, small samples | full pinned release |
+| AgentTrace (Apache-2.0) | `metadata_only`: research, training, small samples | one pinned file (200 runs) |
+| Exgentic chat-only v2, Exgentic full, Trace Commons | `review_required` | nothing (Exgentic parser tested on a synthetic fixture only) |
+
+Not approved for hosted production or cross-tenant pooling. Baseline results: [`docs/evaluations/m1_5_baseline`](docs/evaluations/m1_5_baseline/README.md). Attribution: [`tests/fixtures/sources/ATTRIBUTION.md`](tests/fixtures/sources/ATTRIBUTION.md).
+
+## Quickstart
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.12 (`uv python install 3.12`). No paid services or API keys.
 
 ```bash
-uv sync --all-packages        # install workspace packages + dev tools
+make setup                    # uv sync --all-packages
 make check                    # ruff + mypy --strict + pytest (SQLite)
 ```
+
+The Makefile runs everything with `uv run --no-sync` and exports `PYTHONPATH` for the workspace `src/` dirs. Outside `make`, use `uv run …` as shown below.
 
 Run the API locally with zero setup (SQLite, unauthenticated loopback-only dev mode):
 
@@ -72,15 +83,37 @@ docker compose -f infra/docker-compose.yml exec api eta-api create-workspace wk_
 
 Run the test suite against PostgreSQL: `ETA_TEST_DATABASE_URL=postgresql+psycopg://eta:eta@localhost:5432/eta uv run pytest`.
 
-**macOS note:** if `import eta_api` fails inside `.venv` although `uv sync` succeeded, the editable-install `.pth` files may carry the macOS "hidden" flag, which Python skips. Fix with `chflags nohidden .venv/lib/python3.12/site-packages/*.pth`.
+**macOS note:** this uv version can leave `.venv` and its editable-install `.pth` files flagged hidden, and Python skips hidden `.pth` files (`ModuleNotFoundError: eta_api`). `make` targets are unaffected; for ad-hoc commands, export the same `PYTHONPATH` as the Makefile.
+
+### Public trace data (M1.5)
+
+```bash
+export ETA_DATABASE_URL=sqlite:///./.data/m15.db
+uv run eta-api migrate
+uv run eta-data sources list                      # rights status of every source
+make data-import-fixtures                         # committed metadata-only fixtures, no network
+
+# Full pinned artifacts (explicit download, refused for uncleared sources, sha256-verified):
+uv run eta-data fetch uw_syfi_tracelab release_v0.0.1_jsonl     # 53.6 MB into .data/source_cache
+uv run eta-data import uw_syfi_tracelab --artifact release_v0.0.1_jsonl
+uv run eta-data batches
+uv run eta-data quality <batch_id>
+uv run eta-data snapshot --name calls --target-type model_call
+uv run eta-data evaluate <snapshot_id> --out docs/evaluations/my_run
+```
+
+Imports are idempotent (`--replay` re-reads and inserts nothing new) and resume from their last committed chunk after an interruption.
 
 ### Layout
 
 ```text
-packages/schemas/   eta_schemas: canonical event schema v1 (Pydantic)
+packages/schemas/       eta_schemas: canonical event schema v1 + historical record schema
+packages/data_sources/  eta_data_sources: rights catalogue + metadata-only parsers
+packages/data_pipeline/ eta_data_pipeline: import, quarantine, quality, snapshots, `eta-data` CLI
+packages/evaluation/    eta_evaluation: time-split baselines and metrics (pure)
 services/api/       eta_api: FastAPI app, SQLAlchemy models, Alembic migrations, lifecycle reducer, CLI
 examples/           sample_task_flow demo (stdlib HTTP client)
-tests/fixtures/     shared JSON event fixtures
+tests/fixtures/     event fixtures; sources/ = pinned metadata-only trace samples + ATTRIBUTION.md
 infra/              docker-compose.yml (PostgreSQL + API)
 docs/               status, ADRs, generated OpenAPI
 ```

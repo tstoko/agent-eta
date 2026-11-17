@@ -21,6 +21,37 @@
 - Demo: `examples/sample_task_flow/demo.py` against a live server with persisted SQLite data.
 - **Not yet:** local browser event queue implementation (TypeScript, comes with M4); `users`/`memberships`.
 
-## Next: M1.5 — trace sourcing, rights gates and validated historical data
-Source catalogue as versioned manifests, rights gate, resumable metadata-only import CLI, pinned
-small fixtures for approved sources, baseline time-split evaluation. See `DATA_INGESTION.md`.
+## M1.5 — Trace sourcing, rights gates and validated history · done
+Acceptance criteria from `DATA_INGESTION.md` §10:
+
+1. **Source registry + rights:** versioned `catalogue.toml`, deny-by-default gate, append-only
+   `dataset_rights`. `review_required` sources fail import, fetch and snapshot (tested).
+2. **Pinned imports, FreeInference + SyFI:** committed fixtures (17 FI sessions; 4 SyFI sessions /
+   216 rounds) with `FIXTURE.json` lineage. Full pinned artifacts were also imported locally
+   (sha256 verified); manifests in `docs/evaluations/m1_5_baseline/imports.json`.
+3. **Exgentic mapper** on a synthetic, schema-shaped fixture only; content markers proven dropped.
+4. **Third mapper:** AgentTrace (metadata-only; monotonic-clock spans; no outcome).
+5. **Quarantine report** per batch: corrupt rows, missing identity/timestamps, zero/negative/
+   implausible durations, impossible timestamps, sensitive values, in-source duplicates,
+   unverified terminal states, suspected cross-source duplicates.
+6. **Tests:** replay idempotency, resume after a simulated crash, no workspace-table writes,
+   namespace exclusion, censored/unknown/failed never in success snapshots.
+7. **Redaction negative tests:** prompts, tool I/O, reasoning, arguments, keys, emails, paths:
+   absent from records, quarantine rows, quality reports and logs.
+8. **Baseline evaluation:** time-separated, session-grouped, per source:
+   `docs/evaluations/m1_5_baseline/` (results + findings, no target number).
+9. **Attribution manifest:** `tests/fixtures/sources/ATTRIBUTION.md` (generated, CI-checked).
+10. **No automatic downloads:** only `eta-data fetch` touches the network, for cleared sources.
+
+Tests: 91 (SQLite and embedded PostgreSQL). Key findings, including Codex selection bias in SyFI
+round timing and fully censored session outcomes, are in `docs/evaluations/m1_5_baseline/FINDINGS.md`.
+
+**Limitations / deferred:** dataset/import/evaluation HTTP endpoints are CLI-only (allowed by
+spec). Leave-one-model/source-out and elapsed-checkpoint evaluation move to M2. Encrypted raw
+staging isn't needed yet because no approved source requires retaining content. Rights were
+approved for research, training and small samples only, not hosted production or cross-tenant
+pooling. See ADR 0002.
+
+## Next: M2 — First usable ETA engine
+Weighted similar-history cohorts, cold-start shrinkage, elapsed-conditional remaining time,
+forecast snapshots + read endpoint, calibration evaluator, measured against the M1.5 baselines.

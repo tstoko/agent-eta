@@ -31,6 +31,16 @@ jobs:
         env:
           ETA_TEST_DATABASE_URL: postgresql+psycopg://eta:eta@localhost:5432/eta_test
         run: uv run pytest
+      - name: M1.5 fixture import, snapshot and evaluation (no network)
+        env:
+          ETA_DATABASE_URL: sqlite:////tmp/m15.db
+        run: |
+          make data-import-fixtures
+          uv run eta-data import uw_syfi_tracelab --fixture tests/fixtures/sources/uw_syfi_tracelab --replay
+          SNAP=$(uv run eta-data snapshot --name ci --target-type model_call | python -c "import json,sys; print(json.load(sys.stdin)['snapshot_id'])")
+          uv run eta-data evaluate "$SNAP" --min-n 10 --out /tmp/eval
+          uv run eta-data attribution --out /tmp/ATTRIBUTION.md
+          diff -u tests/fixtures/sources/ATTRIBUTION.md /tmp/ATTRIBUTION.md
       - name: OpenAPI is up to date
         run: uv run eta-api openapi > /tmp/openapi.json && diff -u docs/openapi.json /tmp/openapi.json
 
