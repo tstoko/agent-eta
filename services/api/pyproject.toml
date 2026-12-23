@@ -5,6 +5,8 @@ description = "Universal AI ETA ingestion and read API (FastAPI)"
 requires-python = ">=3.12"
 dependencies = [
   "eta-schemas",
+  "eta-predictor",
+  "eta-evaluation",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
   "sqlalchemy>=2.0.32",
@@ -18,6 +20,8 @@ eta-api = "eta_api.cli:main"
 
 [tool.uv.sources]
 eta-schemas = { workspace = true }
+eta-predictor = { workspace = true }
+eta-evaluation = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
