@@ -52,6 +52,43 @@ staging isn't needed yet because no approved source requires retaining content. 
 approved for research, training and small samples only, not hosted production or cross-tenant
 pooling. See ADR 0002.
 
-## Next: M2 — First usable ETA engine
-Weighted similar-history cohorts, cold-start shrinkage, elapsed-conditional remaining time,
-forecast snapshots + read endpoint, calibration evaluator, measured against the M1.5 baselines.
+## M2 — First usable ETA engine · engine, API and evaluation done; SDK part separate
+Delivered here:
+
+- **Engine** `packages/predictor`: similar-history cohorts with shrinkage, forecasts conditional on
+  elapsed active time, explicit refusals. Specified in `docs/predictor.md`. 38 golden cases in
+  `tests/fixtures/predictor/` are checked against the engine and an independent stdlib implementation.
+- **API:** `GET /v1/tasks/{id}/forecast` and `GET /v1/metrics/calibration`, both scoped to the
+  authenticated workspace. Migration `0003` adds immutable `predictions` and per-attempt active,
+  waiting and blocked time.
+- **Evaluation:** `eta-data evaluate-predictor` compares with the M1.5 baselines on the M1.5 split, at
+  the start and at elapsed checkpoints, with leave-one-model-out and leave-one-source-out. Results and
+  failure cases: `docs/evaluations/m2_predictor/FINDINGS.md`.
+- **Demo:** `examples/forecast_demo/demo.py` (real timed work against a live server) and `latency.py`.
+
+Verification points from `MILESTONES.md`:
+
+| point | evidence |
+|---|---|
+| Ordered quantiles on known workloads | `packages/predictor/tests/test_engine.py` |
+| Correct elapsed conditioning | `test_distribution.py` (equals a refit on survivors), memoryless test |
+| No negative ETA, no finish time in the past | random-history tests, `services/api/tests/test_forecast.py` |
+| Time and group leakage | `test_predictor_eval.py`, `test_observations_after_forecast_time_are_invisible` |
+| Tenant isolation | `test_forecasts_never_use_or_reveal_another_workspace`, calibration test |
+| Transfer reports | `docs/evaluations/m2_predictor/*/README.md` |
+| One instrumented SDK task with predictions | **pending**: combined demonstration with the SDK branch |
+
+**Limitations**
+
+- A forecast assumes the attempt completes. Failure and retry risk is not estimated.
+- Tasks that are waiting, blocked or queued get active runtime only; start and finish times need M3.
+- Cold-start transfer to an unseen model is weak in evaluation; such forecasts say so in `assumptions`.
+- No source records verified agent-session outcomes, so accuracy for whole agent runs is unmeasured.
+- `medium` confidence depends on the workspace's own finished forecasts. There is no higher label.
+- Every forecast request stores a snapshot; retention and deletion come with M6.
+- Forecasts run one at a time per server process. Measured on the development laptop with SQLite,
+  1,000 to 2,000 history rows and 100 running tasks: P95 45 ms sequentially and 487 ms with eight
+  concurrent clients.
+
+## Next: M3 — Multi-agent workflow forecasting
+Consumes `prepare(...).at(elapsed).distribution.sample_remaining(...)` from the engine.
