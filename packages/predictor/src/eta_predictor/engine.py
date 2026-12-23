@@ -5,9 +5,12 @@ The exact algorithm is specified in ``docs/predictor.md``; keep both in step.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from eta_predictor.distribution import (
+    DurationDistribution,
     Floats,
     Ints,
     ProductLimit,
@@ -15,7 +18,7 @@ from eta_predictor.distribution import (
     mix,
     product_limit,
 )
-from eta_predictor.history import UNKNOWN, History, log_magnitude
+from eta_predictor.history import UNKNOWN, History, Profile, log_magnitude
 from eta_predictor.types import (
     Forecast,
     LevelEvidence,
@@ -29,21 +32,72 @@ _DAY = 86_400.0
 _PROFILE_ROWS = 200
 
 
+@dataclass(frozen=True)
+class PreparedForecast:
+    """Everything about a task except its elapsed time: cohorts, weights and pooled estimate."""
+
+    config: PredictorConfig
+    prior: DurationDistribution | None
+    #: Set when no elapsed time could make this forecastable.
+    refusal: Forecast | None
+    levels: tuple[LevelEvidence, ...] = ()
+    n_completed: int = 0
+    n_censored: int = 0
+    nearest_models: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
+
+    def at(self, elapsed_active_seconds: float) -> Forecast:
+        """Condition on the task having outlived ``elapsed_active_seconds``."""
+        if elapsed_active_seconds < 0:
+            raise ValueError("elapsed_active_seconds must be >= 0")
+        if self.prior is None:
+            assert self.refusal is not None
+            return self.refusal
+        minimum = self.config.min_effective_sample_size
+        posterior = self.prior.condition(elapsed_active_seconds)
+        detail = None
+        if self.prior.effective_sample_size < minimum - 1e-9:
+            detail = "effective_sample_size_below_minimum"
+        elif posterior.effective_sample_size < minimum - 1e-9:
+            detail = "elapsed_exceeds_supported_history"
+        elif posterior.remaining_quantile(0.5) is None:
+            detail = "median_beyond_supported_history"
+        supported = [e.level for e in self.levels if e.effective_sample_size >= minimum]
+        broadest = self.levels[-1].level
+        return Forecast(
+            distribution=None if detail else posterior,
+            reason="insufficient_history" if detail else None,
+            detail=detail,
+            cohort_level=None if detail else (supported[0] if supported else broadest),
+            levels=self.levels,
+            effective_sample_size=posterior.effective_sample_size,
+            n_completed=self.n_completed,
+            n_censored=self.n_censored,
+            nearest_models=self.nearest_models,
+            notes=self.notes,
+        )
+
+
 def forecast(
     context: TaskContext, history: History, config: PredictorConfig | None = None
 ) -> Forecast:
     """Forecast total active duration given that the task has outlived its elapsed time."""
+    if context.target_type is not None and context.elapsed_active_seconds is None:
+        return _abstain("unknown", "elapsed_unknown")
+    return prepare(context, history, config).at(context.elapsed_active_seconds or 0.0)
+
+
+def prepare(
+    context: TaskContext, history: History, config: PredictorConfig | None = None
+) -> PreparedForecast:
+    """Build the pooled duration estimate; ``context.elapsed_active_seconds`` is not used."""
     cfg = config or PredictorConfig()
     if context.target_type is None:
-        return _abstain("unknown", "target_type_unknown")
-    if context.elapsed_active_seconds is None:
-        return _abstain("unknown", "elapsed_unknown")
-    if context.elapsed_active_seconds < 0:
-        raise ValueError("elapsed_active_seconds must be >= 0")
-
+        return PreparedForecast(cfg, None, _abstain("unknown", "target_type_unknown"))
     cohorts, neighbours, notes = _select_cohorts(context, history, cfg)
     if not cohorts:
-        return _abstain("insufficient_history", "no_comparable_history", notes=notes)
+        refusal = _abstain("insufficient_history", "no_comparable_history", notes=notes)
+        return PreparedForecast(cfg, None, refusal)
 
     kernel = _Kernel(context, history, cfg, scale_rows=cohorts[-1][1])
     estimates: list[tuple[str, Ints, float, ProductLimit]] = []
@@ -56,48 +110,34 @@ def forecast(
                 (level, rows, n_eff, product_limit(history.duration[rows], done, weights, rows))
             )
 
-    shares = _shrinkage_shares([n for _, _, n, _ in estimates], cfg.shrinkage_strength)
-    levels = tuple(
-        LevelEvidence(
-            level=level,
-            n_completed=int(history.completed[rows].sum()),
-            n_censored=int((~history.completed[rows]).sum()),
-            effective_sample_size=n_eff,
-            share=share,
-        )
-        for (level, rows, n_eff, _), share in zip(estimates, shares, strict=True)
-    )
     used = np.unique(np.concatenate([rows for _, rows in cohorts]))
     n_completed = int(history.completed[used].sum())
     n_censored = len(used) - n_completed
     if not estimates:
-        return _abstain(
+        refusal = _abstain(
             "insufficient_history", "no_completed_history", n_censored=n_censored, notes=notes
         )
+        return PreparedForecast(cfg, None, refusal)
 
-    prior = mix(
-        [(share, e[3]) for share, e in zip(shares, estimates, strict=True)],
-        relative_floor=cfg.relative_floor,
-        small_sample_floor=cfg.small_sample_floor,
-    )
-    posterior = prior.condition(context.elapsed_active_seconds)
-    detail = None
-    if prior.effective_sample_size < cfg.min_effective_sample_size - 1e-9:
-        detail = "effective_sample_size_below_minimum"
-    elif posterior.effective_sample_size < cfg.min_effective_sample_size - 1e-9:
-        detail = "elapsed_exceeds_supported_history"
-    elif posterior.remaining_quantile(0.5) is None:
-        detail = "median_beyond_supported_history"
-    supported = [
-        e.level for e in levels if e.effective_sample_size >= cfg.min_effective_sample_size
-    ]
-    return Forecast(
-        distribution=None if detail else posterior,
-        reason="insufficient_history" if detail else None,
-        detail=detail,
-        cohort_level=None if detail else (supported[0] if supported else levels[-1].level),
-        levels=levels,
-        effective_sample_size=posterior.effective_sample_size,
+    shares = _shrinkage_shares([n for _, _, n, _ in estimates], cfg.shrinkage_strength)
+    return PreparedForecast(
+        config=cfg,
+        prior=mix(
+            [(share, e[3]) for share, e in zip(shares, estimates, strict=True)],
+            relative_floor=cfg.relative_floor,
+            small_sample_floor=cfg.small_sample_floor,
+        ),
+        refusal=None,
+        levels=tuple(
+            LevelEvidence(
+                level=level,
+                n_completed=int(history.completed[rows].sum()),
+                n_censored=int((~history.completed[rows]).sum()),
+                effective_sample_size=n_eff,
+                share=share,
+            )
+            for (level, rows, n_eff, _), share in zip(estimates, shares, strict=True)
+        ),
         n_completed=n_completed,
         n_censored=n_censored,
         nearest_models=neighbours,
@@ -188,10 +228,6 @@ def _nearest_models(
 ) -> tuple[str, ...]:
     """Observed models whose measured workload (and speed, once this model has some history)
     is closest. Names are never compared; without a shared measurement there is no neighbour."""
-    models = h.codes("model_id")
-    rows = h.cohort(visible, me, **scope)
-    if models is None or not len(rows):
-        return ()
     wanted = {k: v for k in sorted(c.numeric) if (v := log_magnitude(c.numeric[k])) == v}
     own_speed = None
     if c.model_id is not None:
@@ -199,8 +235,8 @@ def _nearest_models(
         if own is not None and own[0] >= cfg.min_model_observations:
             own_speed = own[1]
     ranked: list[tuple[float, str]] = []
-    for code in np.unique(models[rows]).tolist():
-        if code == UNKNOWN or (label := h.label("model_id", code)) == c.model_id:
+    for label in h.values("model_id"):
+        if label == c.model_id:
             continue
         profile = _profile(h, h.cohort(visible, me, **scope, model_id=label), list(wanted))
         if profile is None or profile[0] < cfg.min_model_observations:
@@ -218,9 +254,18 @@ def _nearest_models(
     return tuple(label for _, label in sorted(ranked)[: cfg.nearest_models])
 
 
-def _profile(h: History, rows: Ints, keys: list[str]) -> tuple[int, float, dict[str, float]] | None:
+def _profile(h: History, rows: Ints, keys: list[str]) -> Profile | None:
     """(completed count, median log duration, median log feature values) of recent rows."""
     recent = rows[-_PROFILE_ROWS:]
+    if not len(recent):
+        return None
+    key = (recent.tobytes(), tuple(keys))
+    if key not in h.profiles:
+        h.profiles[key] = _measure(h, recent, keys)
+    return h.profiles[key]
+
+
+def _measure(h: History, recent: Ints, keys: list[str]) -> Profile | None:
     done = recent[h.completed[recent]]
     if not len(done):
         return None

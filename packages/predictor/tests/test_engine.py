@@ -15,6 +15,7 @@ from eta_predictor import (
     PredictorConfig,
     TaskContext,
     forecast,
+    prepare,
 )
 
 NOW = datetime(2026, 6, 1, tzinfo=UTC)
@@ -358,3 +359,27 @@ def test_random_histories_never_give_negative_or_crossing_quantiles(seed: int) -
         got = [f.distribution.remaining_quantile(q) for q in (0.1, 0.2, 0.5, 0.8, 0.9)]
         known = [g for g in got if g is not None]
         assert got[2] is not None and known == sorted(known) and known[0] > 0
+
+
+# --- reusable prior ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("elapsed", [0.0, 12.0, 30.0, 47.5, 900.0])
+def test_prepared_forecast_conditions_exactly_like_a_direct_one(elapsed: float) -> None:
+    history = History(many(40, lambda i: 10.0 + i))
+    direct = forecast(ctx(elapsed_active_seconds=elapsed), history, CFG)
+    prepared = prepare(ctx(), history, CFG).at(elapsed)
+    assert (direct.reason, direct.detail, direct.levels) == (
+        prepared.reason,
+        prepared.detail,
+        prepared.levels,
+    )
+    assert direct.remaining((0.2, 0.5, 0.8)) == prepared.remaining((0.2, 0.5, 0.8))
+
+
+def test_remaining_quantiles_match_single_lookups() -> None:
+    f = run(many(12, lambda i: 10.0 + i * i), elapsed_active_seconds=11)
+    assert f.distribution is not None
+    qs = (0.01, 0.2, 0.5, 0.8, 0.99)
+    assert f.remaining(qs) == {q: f.distribution.remaining_quantile(q) for q in qs}
+    assert f.remaining(qs)[0.99] is None

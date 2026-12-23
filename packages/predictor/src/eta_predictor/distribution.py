@@ -94,15 +94,12 @@ class DurationDistribution:
         centre = np.cumsum(self.mass) - self.mass / 2
         return np.asarray((centre * n + 0.5) / (n + 1), dtype=np.float64)
 
-    def _raw_remaining(self, q: float, positions: Floats) -> float | None:
-        if (
-            self.support.size == 0
-            or q < positions[0] - _EDGE
-            or q > positions[-1] + _EDGE
-            or not 0 < q < 1
-        ):
-            return None
-        return float(np.interp(q, positions, self.support)) - self.elapsed
+    def _supported(self, q: Floats, positions: Floats) -> Bools:
+        if self.support.size == 0:
+            return np.zeros(len(q), dtype=np.bool_)
+        return np.asarray(
+            (q >= positions[0] - _EDGE) & (q <= positions[-1] + _EDGE) & (q > 0) & (q < 1)
+        )
 
     def _floored(self, q: Floats, raw: Floats, median: float) -> Floats:
         """Widen around the median; never narrows, never crosses it, keeps monotonicity."""
@@ -113,13 +110,28 @@ class DurationDistribution:
         lower = median * np.exp(sigma * z)
         return np.where(q >= 0.5, np.maximum(raw, upper), np.minimum(raw, lower))
 
+    def _interpolate(self, q: Floats, positions: Floats) -> Floats:
+        """Interpolated and floored ``T - elapsed``; ends are clamped, not extrapolated."""
+        raw = np.interp(q, positions, self.support) - self.elapsed
+        half = np.array([0.5])
+        if self._supported(half, positions)[0]:
+            median = float(np.interp(half, positions, self.support)[0]) - self.elapsed
+            raw = self._floored(q, raw, median)
+        return np.asarray(raw, dtype=np.float64)
+
+    def remaining_quantiles(self, quantiles: Sequence[float]) -> list[float | None]:
+        """Quantiles of ``T - elapsed`` in seconds; ``None`` outside supported history."""
+        q, positions = np.array(quantiles, dtype=np.float64), self._positions()
+        ok = self._supported(q, positions)
+        out: list[float | None] = [None] * len(q)
+        if ok.any():
+            values = self._interpolate(q[ok], positions)
+            for slot, value in zip(np.flatnonzero(ok).tolist(), values.tolist(), strict=True):
+                out[slot] = value
+        return out
+
     def remaining_quantile(self, q: float) -> float | None:
-        """``q``-quantile of ``T - elapsed`` in seconds, or ``None`` outside supported history."""
-        positions = self._positions()
-        raw, median = self._raw_remaining(q, positions), self._raw_remaining(0.5, positions)
-        if raw is None or median is None:
-            return raw
-        return float(self._floored(np.array([q]), np.array([raw]), median)[0])
+        return self.remaining_quantiles([q])[0]
 
     def quantile(self, q: float) -> float | None:
         """``q``-quantile of the total duration ``T`` given ``T > elapsed``."""
@@ -136,12 +148,9 @@ class DurationDistribution:
             return np.full(size, np.inf)
         u = np.clip(rng.random(size), 1e-12, 1 - 1e-12)
         positions = self._positions()
-        out = np.interp(u, positions, self.support) - self.elapsed
-        median = self._raw_remaining(0.5, positions)
-        if median is not None:
-            out = self._floored(u, out, median)
+        out = self._interpolate(u, positions)
         out[u > positions[-1] + _EDGE] = np.inf
-        return np.asarray(out, dtype=np.float64)
+        return out
 
 
 def mix(

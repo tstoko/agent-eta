@@ -15,6 +15,9 @@ from eta_predictor.types import Observation, is_usable
 #: Code of an unknown value; no lookup ever selects it.
 UNKNOWN = -1
 
+#: (completed count, median log duration, median log feature values).
+Profile = tuple[int, float, dict[str, float]]
+
 _COLUMNS = ("target_type", "stratum", "task_category", "provider", "model_id")
 
 
@@ -55,6 +58,8 @@ class History:
             for key in sorted({k for o in self._rows for k in o.numeric})
         }
         self._cohorts: dict[tuple[tuple[str, int], ...], Ints] = {}
+        #: Memo of measured model profiles, keyed by the rows they summarise.
+        self.profiles: dict[tuple[bytes, tuple[str, ...]], Profile | None] = {}
 
     def __len__(self) -> int:
         return len(self._rows)
@@ -82,8 +87,9 @@ class History:
     def code(self, name: str, value: str) -> int | None:
         return self._codes.get(name, {}).get(value)
 
-    def label(self, name: str, code: int) -> str:
-        return next(v for v, c in self._codes[name].items() if c == code)
+    def values(self, name: str) -> list[str]:
+        """Distinct known values of a column, sorted."""
+        return list(self._codes.get(name, {}))
 
     def numeric(self, key: str) -> Floats | None:
         """Log magnitudes with NaN for unknown, or ``None`` if never observed."""

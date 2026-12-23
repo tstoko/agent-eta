@@ -116,8 +116,10 @@ class Forecast:
     predictor_version: str = PREDICTOR_VERSION
 
     def remaining(self, quantiles: Sequence[float]) -> dict[float, float | None]:
-        d = self.distribution
-        return {q: None if d is None else d.remaining_quantile(q) for q in quantiles}
+        """Quantiles of remaining active seconds; every value is ``None`` after abstaining."""
+        if self.distribution is None:
+            return dict.fromkeys(quantiles)
+        return dict(zip(quantiles, self.distribution.remaining_quantiles(quantiles), strict=True))
 
 
 def is_usable(o: Observation) -> bool:

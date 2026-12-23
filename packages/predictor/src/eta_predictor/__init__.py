@@ -7,7 +7,7 @@ from eta_predictor.distribution import (
     mix,
     product_limit,
 )
-from eta_predictor.engine import forecast
+from eta_predictor.engine import PreparedForecast, forecast, prepare
 from eta_predictor.history import History
 from eta_predictor.types import (
     METHOD,
@@ -29,11 +29,13 @@ __all__ = [
     "LevelEvidence",
     "Observation",
     "PredictorConfig",
+    "PreparedForecast",
     "ProductLimit",
     "Reason",
     "TaskContext",
     "effective_sample_size",
     "forecast",
     "mix",
+    "prepare",
     "product_limit",
 ]
