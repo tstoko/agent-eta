@@ -1,10 +1,10 @@
-.PHONY: setup lint typecheck test check migrate serve demo openapi up down \
+.PHONY: setup lint typecheck test check migrate serve demo sdk-quickstart openapi up down \
 	data-sources data-fixtures data-import-fixtures attribution
 
 # Workspace sources on PYTHONPATH: makes every command independent of editable-install .pth
 # files, which this uv version can leave flagged hidden on macOS (Python then skips them).
 #: Relative paths (make runs from the repo root; the checkout path may contain spaces).
-export PYTHONPATH := packages/schemas/src:packages/data_sources/src:packages/data_pipeline/src:packages/evaluation/src:services/api/src
+export PYTHONPATH := packages/schemas/src:packages/py_sdk/src:packages/data_sources/src:packages/data_pipeline/src:packages/evaluation/src:services/api/src
 RUN := uv run --no-sync
 
 setup:      ## install all workspace packages + dev tools
@@ -22,6 +22,8 @@ serve:      ## dev server; set ETA_AUTH_MODE=local for keyless loopback use
 	$(RUN) eta-api serve --reload
 demo:
 	$(RUN) python examples/sample_task_flow/demo.py
+sdk-quickstart:  ## needs a running API; pass ARGS="--url ... [--api-key ...]"
+	$(RUN) python examples/sdk_quickstart/quickstart.py $(ARGS)
 openapi:
 	$(RUN) eta-api openapi > docs/openapi.json
 up:

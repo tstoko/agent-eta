@@ -1,0 +1,147 @@
+# universal-eta (Python SDK)
+
+Instrument your own agent or pipeline code so an ETA server can record what ran, how long it
+took and what depended on what. Import name: `universal_eta`. Python 3.12+, standard library only.
+
+Not published to PyPI. Install from a checkout of this repository:
+
+```bash
+pip install /path/to/repo/packages/py_sdk
+# or, in a uv project
+uv add /path/to/repo/packages/py_sdk
+```
+
+## Use
+
+```python
+from universal_eta import Client
+
+with Client(endpoint="http://127.0.0.1:8000", api_key="eta_...") as eta:
+    with eta.workflow("launch-flow") as wf:
+        research = wf.task("research", agent="a1", model="provider/model")
+        testing = wf.task("testing", agent="a2", depends_on=[research.id])
+        with research:
+            ...
+        with testing:
+            ...
+```
+
+`wf.task()` declares a task (`task_queued`, plus one `dependency_added` per upstream). Entering it
+starts it; leaving it completes, fails or cancels it. A task that is declared but never entered
+stays `pending`. `eta.run()` is the same as `workflow()` without a workflow name.
+
+Async code uses the same objects with `async with`. A decorator times each call as one task, in
+the current run or in a run of its own:
+
+```python
+@eta.instrument("embed", agent="indexer")
+async def embed(batch): ...
+```
+
+Generators cannot be decorated (their run time is not their call time); use a task inside them.
+
+### Task options
+
+`agent`, `model`, `provider`, `category`, `task_type` (`user_defined` by default, or `model_call`,
+`agent_run`, `tool_call`), `input_tokens`, `input_bytes`, `complexity`
+(`small` / `medium` / `large` / `xlarge`), `depends_on` (task handles or ids).
+
+Anything you leave out is sent as unknown; a misspelled option raises `TypeError`. `model` is stored exactly as given: it is never split
+into a provider and a model. Pass sizes when you declare the task, because the forecaster only
+uses what was known when the task started.
+
+### Explicit events
+
+```python
+with wf.task("call") as task:
+    task.progress(0.4)          # fraction done is optional
+    task.waiting()              # or task.blocked()
+    task.resume()
+    with task.tool("search"):   # or tool_started("search") / tool_finished("search")
+        ...
+    task.retrying(error)        # this attempt failed
+    task.start()                # call when the next attempt actually begins
+```
+
+Without a context manager: `task.start()`, then `complete()`, `fail(error)` or `cancel()`.
+Entering a task again after it ended records a new attempt:
+
+```python
+task = wf.task("fetch")
+for _ in range(3):
+    try:
+        with task:
+            fetch()
+        break
+    except ConnectionError:
+        pass
+```
+
+An `Exception` escaping a task or run marks it failed. `KeyboardInterrupt`, `SystemExit` and
+`asyncio.CancelledError` mark it cancelled. The exception always propagates unchanged.
+
+## Forecasts
+
+```python
+eta.flush()                                  # events are sent in the background
+forecast = eta.get_task_forecast(task)       # or: await eta.aget_task_forecast(task)
+if forecast.available:
+    print(forecast.remaining_seconds["p50"], forecast.confidence_label)
+else:
+    print("no ETA:", forecast.reason)
+```
+
+The call never raises. `reason` is the server's explanation, or one of `disabled`,
+`invalid_task_id`, `unreachable`, `timeout`, `endpoint_not_found` (the server has no
+`GET /v1/tasks/{id}/forecast`), `task_not_found`, `http_<status>`, `invalid_response`,
+`no_estimate`. Missing quantiles stay `None`.
+
+## What is sent
+
+Metadata only: run, task and event ids; event type, attempt and timestamps; the workflow name,
+agent id, provider, model, task type and category; input sizes; progress fraction; tool names;
+upstream task ids; and, for failures, the exception **class name**.
+
+Never sent: arguments, return values, prompts, outputs or exception messages.
+
+The labels you choose are sent as written, so keep content out of them. This matters most for the
+**task name**, which is used as the task category unless you pass `category=`, and is part of the
+task id. The decorator uses the function name. Characters the schema does not allow in workflow
+and agent ids are replaced with `_`.
+
+## Behaviour when the server is slow or down
+
+- Recording an event only appends to an in-memory queue (`max_queue`, default 10,000). A daemon
+  thread sends batches. When the queue is full the oldest events are dropped.
+- Network errors, 408, 429 and 5xx are retried `max_retries` times (default 3) with exponential
+  backoff, using the same event ids, so the server never counts an event twice. Other responses
+  are not retried. Redirects are not followed.
+- `eta.stats` and `eta.dropped_events` count what was lost. One warning is logged; later drops
+  are logged at debug level. Logs never contain event data or the API key.
+- `flush(timeout)` and `close(timeout)` wait at most `timeout` (default `flush_timeout`, 2 s) and
+  return `True` only if every event so far was delivered. A client that was not closed is closed
+  at interpreter exit.
+- `Client(endpoint=None)` or `enabled=False` is a no-op: your code runs, nothing is sent.
+- A malformed `endpoint` raises `ValueError` when the client is created.
+
+## Limitations
+
+- The queue is in memory: events still queued when the process is killed are lost.
+- The current run and parent task follow `asyncio` tasks and `asyncio.to_thread`, not plain
+  threads or thread pools. In a worker thread use the run object (`wf.task(...)`); a decorated
+  function called there gets a run of its own.
+- Create the client after forking; a forked child does not inherit the sender thread.
+- One task handle is one unit of work. Do not share it between concurrent coroutines or threads.
+- Run events need a task id in schema v1, so each run also lists an entry `<run_id>.run` with
+  status `unknown` and no task type. Skip it when listing tasks.
+- Timestamps come from the machine's wall clock.
+- No OpenTelemetry mapping and no automatic instrumentation of model SDKs.
+
+## Example
+
+[`examples/sdk_quickstart`](../../examples/sdk_quickstart/quickstart.py) instruments real local
+work, builds history and asks for a forecast. With a server running:
+
+```bash
+make sdk-quickstart ARGS="--url http://127.0.0.1:8000"
+```
