@@ -11,7 +11,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 EVALUATOR_VERSION: Final = "baseline-eval-1.0.0"
 QUANTILES: Final = (0.1, 0.2, 0.5, 0.8, 0.9)
@@ -27,15 +27,19 @@ class EvalRow:
     model_id: str | None
     harness: str | None
     input_tokens: float | None
-    #: False for failed, cancelled or unverified rows: history for survival estimates, never a
-    #: success duration and never scored.
-    completed: bool = True
+    #: ``completed`` | ``stopped`` (failed, cancelled, timed out) | ``open`` (unverified end).
+    #: Only completed rows are durations or scored.
+    outcome: Literal["completed", "stopped", "open"] = "completed"
     target_type: str = "unknown"
     provider: str | None = None
     task_category: str | None = None
     #: Known at start only.
     numeric: Mapping[str, float] = field(default_factory=dict)
     categorical: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def completed(self) -> bool:
+        return self.outcome == "completed"
 
 
 Quantiles = dict[float, float]

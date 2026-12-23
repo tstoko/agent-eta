@@ -4,7 +4,7 @@ Only records from sources cleared for ``derived_model_training`` in the *current
 in the public namespace, with a verified successful outcome and a measured duration, enter a
 snapshot. Everything excluded is counted by reason in the snapshot card.
 
-``include_censored`` adds executions with a measured time but no verified success (failed,
+``include_unsuccessful`` adds executions with a measured time but no verified success (failed,
 cancelled, timed out, unknown). They are history for survival estimates only: the stored outcome
 keeps them apart from success labels.
 """
@@ -32,7 +32,7 @@ def create_snapshot(
     target_type: str,
     sources: list[str] | None = None,
     time_semantics: list[str] | None = None,
-    include_censored: bool = False,
+    include_unsuccessful: bool = False,
 ) -> TrainingSnapshot:
     eligible_sources = {
         s.source_id for s in catalogue.sources if s.allows(Use.DERIVED_MODEL_TRAINING)
@@ -41,7 +41,7 @@ def create_snapshot(
     excluded: Counter[str] = Counter()
     kept: list[str] = []
     per_source: Counter[str] = Counter()
-    censored: Counter[str] = Counter()
+    unsuccessful: Counter[str] = Counter()
     stmt = (
         select(
             DatasetRecord.record_id,
@@ -64,10 +64,10 @@ def create_snapshot(
             excluded[f"rights_not_cleared_for_training:{src}"] += 1
         elif time_semantics and sem not in time_semantics:
             excluded["time_semantics_not_selected"] += 1
-        elif include_censored and outcome != "success" and dur is not None:
+        elif include_unsuccessful and outcome != "success" and dur is not None:
             kept.append(rid)
             per_source[src] += 1
-            censored[outcome] += 1
+            unsuccessful[outcome] += 1
         elif outcome != "success":
             excluded[f"outcome_{outcome}"] += 1
         elif comp not in SUCCESS_COMPLETIONS:
@@ -88,8 +88,8 @@ def create_snapshot(
         "catalogue_version": catalogue.catalogue_version,
         "catalogue_digest": catalogue.digest(),
     }
-    if include_censored:  # absent otherwise, so success-only snapshot ids do not change
-        definition["censored"] = "outcome != success with a measured duration (never a label)"
+    if include_unsuccessful:  # absent otherwise, so success-only snapshot ids do not change
+        definition["unsuccessful"] = "outcome != success with measured time (never a label)"
     digest = hashlib.sha256(json.dumps(definition, sort_keys=True).encode())
     for rid in kept:
         digest.update(rid.encode())
@@ -102,7 +102,11 @@ def create_snapshot(
         "records": len(kept),
         "records_by_source": dict(sorted(per_source.items())),
         "excluded_by_reason": dict(sorted(excluded.items())),
-        **({"censored_by_outcome": dict(sorted(censored.items()))} if include_censored else {}),
+        **(
+            {"unsuccessful_by_outcome": dict(sorted(unsuccessful.items()))}
+            if include_unsuccessful
+            else {}
+        ),
         "sources": {
             s.source_id: {
                 "licence": s.licence,

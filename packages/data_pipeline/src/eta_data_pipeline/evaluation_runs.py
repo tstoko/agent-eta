@@ -6,13 +6,19 @@ import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from eta_api.models import DatasetRecord, EvaluationRun, TrainingSnapshot, TrainingSnapshotRecord
 from eta_evaluation import EVALUATOR_VERSION, EvalRow, evaluate
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+_OUTCOMES: dict[str, Literal["completed", "stopped", "open"]] = {
+    "success": "completed",
+    "failure": "stopped",
+    "cancelled": "stopped",
+    "timeout": "stopped",
+}
 #: Start-time features offered to the predictor, fixed before any evaluation was run.
 NUMERIC_FEATURES = ("input_tokens", "newly_append_tokens", "input_chars", "n_messages")
 CATEGORICAL_FEATURES = ("first_input_event_type", "step_trigger")
@@ -69,7 +75,7 @@ def load_rows(session: Session, snapshot_id: str) -> list[EvalRow]:
                 model_id=model,
                 harness=harness,
                 input_tokens=float(tokens) if isinstance(tokens, int | float) else None,
-                completed=outcome == "success",
+                outcome=_OUTCOMES.get(outcome, "open"),
                 target_type=target,
                 provider=provider,
                 task_category=category,

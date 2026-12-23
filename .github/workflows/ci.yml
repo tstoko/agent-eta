@@ -39,7 +39,7 @@ jobs:
           uv run eta-data import uw_syfi_tracelab --fixture tests/fixtures/sources/uw_syfi_tracelab --replay
           SNAP=$(uv run eta-data snapshot --name ci --target-type model_call | python -c "import json,sys; print(json.load(sys.stdin)['snapshot_id'])")
           uv run eta-data evaluate "$SNAP" --min-n 10 --out /tmp/eval
-          SNAP=$(uv run eta-data snapshot --name ci-m2 --target-type model_call --include-censored | python -c "import json,sys; print(json.load(sys.stdin)['snapshot_id'])")
+          SNAP=$(uv run eta-data snapshot --name ci-m2 --target-type model_call --include-unsuccessful | python -c "import json,sys; print(json.load(sys.stdin)['snapshot_id'])")
           uv run eta-data evaluate-predictor "$SNAP" --min-n 10 --out /tmp/eval_m2
           uv run eta-data attribution --out /tmp/ATTRIBUTION.md
           diff -u tests/fixtures/sources/ATTRIBUTION.md /tmp/ATTRIBUTION.md

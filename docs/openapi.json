@@ -561,9 +561,13 @@
             "type": "integer",
             "title": "N Completed"
           },
-          "n_censored": {
+          "n_stopped": {
             "type": "integer",
-            "title": "N Censored"
+            "title": "N Stopped"
+          },
+          "n_unfinished": {
+            "type": "integer",
+            "title": "N Unfinished"
           },
           "effective_sample_size": {
             "type": "number",
@@ -578,7 +582,8 @@
         "required": [
           "level",
           "n_completed",
-          "n_censored",
+          "n_stopped",
+          "n_unfinished",
           "effective_sample_size",
           "share"
         ],
@@ -601,9 +606,13 @@
             "type": "integer",
             "title": "N Completed"
           },
-          "n_censored": {
+          "n_stopped": {
             "type": "integer",
-            "title": "N Censored"
+            "title": "N Stopped"
+          },
+          "n_unfinished": {
+            "type": "integer",
+            "title": "N Unfinished"
           },
           "levels": {
             "items": {
@@ -624,7 +633,8 @@
         "required": [
           "level",
           "n_completed",
-          "n_censored",
+          "n_stopped",
+          "n_unfinished",
           "levels",
           "nearest_models"
         ],

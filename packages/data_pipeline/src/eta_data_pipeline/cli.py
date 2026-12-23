@@ -74,9 +74,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--source", action="append")
     s.add_argument("--time-semantics", action="append")
     s.add_argument(
-        "--include-censored",
+        "--include-unsuccessful",
         action="store_true",
-        help="also keep failed/cancelled/unknown rows as censored history (never as labels)",
+        help="also keep failed/cancelled/unknown rows as history (never as success durations)",
     )
 
     e = sub.add_parser("evaluate", help="time-separated baseline evaluation of a snapshot")
@@ -195,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
                     target_type=args.target_type,
                     sources=args.source,
                     time_semantics=args.time_semantics,
-                    include_censored=args.include_censored,
+                    include_unsuccessful=args.include_unsuccessful,
                 )
                 _print(
                     {

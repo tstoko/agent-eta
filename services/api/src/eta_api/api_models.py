@@ -108,7 +108,8 @@ class TaskDetail(TaskOut):
 class CohortLevelOut(BaseModel):
     level: str
     n_completed: int
-    n_censored: int
+    n_stopped: int
+    n_unfinished: int
     effective_sample_size: float
     #: Share of the pooled estimate before conditioning on elapsed time.
     share: float
@@ -118,8 +119,10 @@ class CohortOut(BaseModel):
     #: Most specific level with enough evidence by itself; null when no forecast is given.
     level: str | None
     n_completed: int
-    #: Failed, cancelled and unfinished executions, used only as "lasted at least this long".
-    n_censored: int
+    #: Failed or cancelled executions: a competing end, never a duration.
+    n_stopped: int
+    #: Executions still open, used only as "lasts at least this long".
+    n_unfinished: int
     levels: list[CohortLevelOut]
     nearest_models: list[str]
 

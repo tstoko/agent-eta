@@ -18,6 +18,7 @@ from eta_predictor import (
     Forecast,
     History,
     Observation,
+    Outcome,
     PredictorConfig,
     TaskContext,
     forecast,
@@ -116,22 +117,24 @@ def _describe(task: Task) -> dict[str, Any]:
 
 
 def _observation(task: Task, now: datetime, stale_after: float) -> Observation | None:
-    """A task as history. Everything except a verified completion is right-censored."""
+    """A task as history. Only a verified completion is a duration."""
     if task.task_type is None or task.started_at is None:
         return None
     if task.status in _TERMINAL:
         seconds, known_at = task.active_seconds, task.finished_at
+        outcome: Outcome = "completed" if task.status == "completed" else "stopped"
     else:
         last = task.last_event_at or task.started_at
         silent = (now - last).total_seconds() > stale_after
         seconds, known_at = timing_at(task, last if silent else now).active, now
+        outcome = "open"
     if seconds is None or known_at is None:
         return None
     return Observation(
         observation_id=task.task_id,
         target_type=task.task_type,
         duration_seconds=seconds,
-        completed=task.status == "completed",
+        outcome=outcome,
         available_at=known_at,
         **_describe(task),
     )
@@ -215,7 +218,7 @@ def forecast_task(
         "history_scope": HISTORY_SCOPE,
     }
     if task.status in _TERMINAL:
-        finished = Forecast(None, None, None, None, (), 0.0, 0, 0)
+        finished = Forecast(None, None, None, None, (), 0.0, 0, 0, 0)
         return out | {
             "predicted_finish_at": empty,
             "remaining_seconds": empty,
@@ -317,7 +320,8 @@ def _cohort(f: Forecast) -> dict[str, Any]:
     return {
         "level": f.cohort_level,
         "n_completed": f.n_completed,
-        "n_censored": f.n_censored,
+        "n_stopped": f.n_stopped,
+        "n_unfinished": f.n_unfinished,
         "levels": [asdict(e) for e in f.levels],
         "nearest_models": list(f.nearest_models),
     }

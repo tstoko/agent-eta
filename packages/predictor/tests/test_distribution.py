@@ -11,12 +11,14 @@ def dist(
     durations: list[float],
     completed: list[bool] | None = None,
     weights: list[float] | None = None,
+    stopped: list[bool] | None = None,
     **kw: float,
 ) -> DurationDistribution:
     n = len(durations)
     done = completed if completed is not None else [True] * n
     w = weights if weights is not None else [1.0] * n
-    km = product_limit(np.array(durations), np.array(done), np.array(w), np.arange(n))
+    ended = None if stopped is None else np.array(stopped)
+    km = product_limit(np.array(durations), np.array(done), np.array(w), np.arange(n), ended)
     return mix([(1.0, km)], relative_floor=kw.get("floor", 0.0), small_sample_floor=0.0)
 
 
@@ -47,6 +49,35 @@ def test_censored_observations_push_mass_later() -> None:
     assert d.tail_mass == pytest.approx(0)
 
 
+def test_failures_do_not_change_success_durations() -> None:
+    """ "If it completes" excludes executions that ended otherwise; they are not "still going"."""
+    stopped = np.array([False, True, False, True, True, False])
+    km = product_limit(
+        np.array([10.0, 12.0, 20.0, 25.0, 90.0, 30.0]),
+        ~stopped,
+        np.ones(6),
+        np.arange(6),
+        stopped,
+    )
+    assert km.durations.tolist() == [10, 20, 30]
+    assert km.mass.tolist() == pytest.approx([1 / 3] * 3)
+    assert km.tail_mass == pytest.approx(0)
+
+
+def test_failures_still_count_as_competing_ends_next_to_open_executions() -> None:
+    # By hand: 5 at risk. S: 10 -> 4/5 (mass 1/5); failure 15 -> 3/5; open 18 leaves;
+    # 20 -> 3/10 (mass 3/10); open 40 leaves 3/10 unresolved. Success or unresolved: 8/10.
+    km = product_limit(
+        np.array([10.0, 15.0, 18.0, 20.0, 40.0]),
+        np.array([True, False, False, True, False]),
+        np.ones(5),
+        np.arange(5),
+        np.array([False, True, False, False, False]),
+    )
+    assert km.mass.tolist() == pytest.approx([0.25, 0.375])
+    assert km.tail_mass == pytest.approx(0.375)
+
+
 def test_event_precedes_censoring_at_equal_time() -> None:
     d = dist([10, 10, 20], [False, True, True])
     assert d.mass.tolist() == pytest.approx([1 / 3, 2 / 3])
@@ -71,10 +102,11 @@ def test_conditioning_is_not_median_minus_elapsed() -> None:
 def test_conditioning_equals_refit_on_survivors() -> None:
     durations = [3.0, 5, 8, 9, 14, 20, 21, 35, 60]
     done = [True, True, False, True, True, False, True, True, True]
+    stop = [False, False, False, False, False, True, False, False, False]
     w = [1.0, 0.4, 0.8, 1, 0.2, 0.5, 1, 0.7, 0.3]
-    c = dist(durations, done, w).condition(8.5)
+    c = dist(durations, done, w, stop).condition(8.5)
     keep = [i for i, d in enumerate(durations) if d > 8.5]
-    refit = dist([durations[i] for i in keep], [done[i] for i in keep], [w[i] for i in keep])
+    refit = dist(*([column[i] for i in keep] for column in (durations, done, w, stop)))  # type: ignore[arg-type]
     assert c.support.tolist() == refit.support.tolist()
     assert c.mass.tolist() == pytest.approx(refit.mass.tolist())
     assert c.tail_mass == pytest.approx(refit.tail_mass)

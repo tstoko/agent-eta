@@ -1,4 +1,4 @@
-"""Weighted product-limit durations, mixtures and exact conditioning on ``T > elapsed``.
+"""Weighted durations given completion, mixtures and exact conditioning on ``T > elapsed``.
 
 A ``DurationDistribution`` is the reusable output of the engine: point forecasts, conditional
 forecasts and simulation samples are all read from the same object, so they cannot disagree.
@@ -31,7 +31,7 @@ def effective_sample_size(weights: Floats) -> float:
 
 @dataclass(frozen=True)
 class ProductLimit:
-    """Weighted Kaplan-Meier estimate: mass per completed observation plus unresolved tail."""
+    """Duration given eventual completion: mass per completion plus the unresolved tail."""
 
     ids: Ints
     durations: Floats
@@ -39,19 +39,39 @@ class ProductLimit:
     tail_mass: float
 
 
-def product_limit(durations: Floats, completed: Bools, weights: Floats, ids: Ints) -> ProductLimit:
-    """Censored observations leave the risk set at their duration and never become events.
+def product_limit(
+    durations: Floats,
+    completed: Bools,
+    weights: Floats,
+    ids: Ints,
+    stopped: Bools | None = None,
+) -> ProductLimit:
+    """Weighted Aalen-Johansen estimate of completion times, conditional on completing.
 
-    At equal durations events precede censorings (the usual product-limit convention).
+    ``stopped`` executions ended without success (failed, cancelled): a competing end, so they
+    use up survival but add no duration. Everything neither completed nor stopped was still open
+    and is right-censored: it leaves the risk set without an event. Mass is normalised over
+    completions and the still-unresolved tail. Without ``stopped`` this is Kaplan-Meier; without
+    open executions it is the plain weighted distribution of completed durations.
+
+    At equal durations completions come first, then stops, then censorings.
     """
-    order = np.lexsort((ids, ~completed, durations))
-    d, done, w, i = durations[order], completed[order], weights[order], ids[order]
+    if stopped is None:
+        stopped = np.zeros(len(durations), dtype=np.bool_)
+    kind = np.where(completed, 0, np.where(stopped, 1, 2))
+    order = np.lexsort((ids, kind, durations))
+    d, k, w, i = durations[order], kind[order], weights[order], ids[order]
     at_risk = np.cumsum(w[::-1])[::-1]
-    hazard = np.where(done, w / at_risk, 0.0)
+    hazard = np.where(k < 2, w / at_risk, 0.0)
     survival = np.cumprod(1.0 - hazard)
     before = np.concatenate(([1.0], survival[:-1]))
+    done = k == 0
+    mass = (before * hazard)[done]
     tail = float(survival[-1]) if len(survival) else 1.0
-    return ProductLimit(i[done], d[done], (before * hazard)[done], tail)
+    total = float(mass.sum()) + tail
+    if total <= 0:  # every execution was stopped: nothing is known about completion times
+        return ProductLimit(i[done], d[done], mass, 1.0)
+    return ProductLimit(i[done], d[done], mass / total, tail / total)
 
 
 @dataclass(frozen=True)

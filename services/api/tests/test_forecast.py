@@ -183,7 +183,8 @@ def test_only_completed_tasks_are_success_durations(
     assert (f["reason"], f["reason_detail"]) == ("insufficient_history", "no_completed_history")
     post(api, h, history(10, lambda i: 500.0 + i, "ok"))
     f = get(api, h, q="0.2,0.5")
-    assert f["cohort"]["n_completed"] == 10 and f["cohort"]["n_censored"] == 20
+    assert (f["cohort"]["n_completed"], f["cohort"]["n_stopped"]) == (10, 20)
+    assert f["cohort"]["n_unfinished"] == 0
     assert f["remaining_seconds"]["p20"] > 440
 
 

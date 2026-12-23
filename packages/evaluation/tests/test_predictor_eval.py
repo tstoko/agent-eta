@@ -110,23 +110,23 @@ def test_training_row_unfinished_at_the_cutoff_is_censored_there() -> None:
     r = replace(rows(1)[0], reference_time=T0, duration_seconds=100.0)
     done = to_observation(r, T0 + timedelta(seconds=101))
     open_ = to_observation(r, T0 + timedelta(seconds=40))
-    assert (done.completed, done.duration_seconds) == (True, 100)
-    assert (open_.completed, open_.duration_seconds) == (False, 40)
+    assert (done.outcome, done.duration_seconds) == ("completed", 100)
+    assert (open_.outcome, open_.duration_seconds) == ("open", 40)
     assert open_.available_at == T0 + timedelta(seconds=40)
 
 
 def test_failed_rows_are_history_but_never_scored() -> None:
     data = rows(100)
     failed = [
-        replace(r, record_id=f"f{i}", completed=False, duration_seconds=0.5)
+        replace(r, record_id=f"f{i}", outcome="stopped", duration_seconds=0.5)
         for i, r in enumerate(data)
     ]
     plain, mixed = run(data)["by_source"]["src"], run([*data, *failed])["by_source"]["src"]
     assert mixed["n_test"] == plain["n_test"] and mixed["cutoff"] == plain["cutoff"]
-    assert mixed["n_train_censored"] > 0
+    assert mixed["n_train_stopped"] > 0 and mixed["n_train_open"] == plain["n_train_open"]
     p = mixed["checkpoints"]["start"]["methods"]["predictor"]["quantiles"]["p50"]["pinball"]
     q = plain["checkpoints"]["start"]["methods"]["predictor"]["quantiles"]["p50"]["pinball"]
-    assert p == pytest.approx(q, rel=0.05)
+    assert p == pytest.approx(q)
 
 
 def test_leave_one_model_out_removes_the_model() -> None:
@@ -154,7 +154,7 @@ def test_leave_one_source_out_uses_only_other_sources() -> None:
 
 
 def test_source_without_completions_reports_abstention_not_scores() -> None:
-    data = [replace(r, completed=False) for r in rows(50)]
+    data = [replace(r, outcome="open") for r in rows(50)]
     entry = run(data)["by_source"]["src"]
     assert entry["n_test"] == 0 and "checkpoints" not in entry
     assert entry["abstention_check"]["abstention_rate"] == 1.0

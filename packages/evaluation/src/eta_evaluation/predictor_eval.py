@@ -56,15 +56,15 @@ def _everything(_: EvalRow) -> str:
 
 def to_observation(row: EvalRow, cutoff: datetime | None = None) -> Observation:
     """History as known at ``cutoff``: whatever was unfinished then is censored there."""
-    seconds, completed = row.duration_seconds, row.completed
+    seconds, outcome = row.duration_seconds, row.outcome
     known_at = row.reference_time + timedelta(seconds=seconds)
     if cutoff is not None and known_at >= cutoff:
-        seconds, completed = (cutoff - row.reference_time).total_seconds(), False
+        seconds, outcome = (cutoff - row.reference_time).total_seconds(), "open"
         known_at = cutoff
     return Observation(
         observation_id=row.record_id,
         duration_seconds=seconds,
-        completed=completed,
+        outcome=outcome,
         available_at=known_at,
         **_describe(row),
     )
@@ -383,7 +383,7 @@ def _leave_one_source_out(
     pooled = replace(cfg, pool_strata=True)
     for held, s in sorted(sources.items()):
         others = [to_observation(r) for name, o in sources.items() if name != held for r in o.rows]
-        finished = sorted(o.available_at for o in others if o.completed)
+        finished = sorted(o.available_at for o in others if o.outcome == "completed")
         entry: dict[str, Any] = {"n_other_completed": len(finished)}
         out[held] = entry
         rows = (
@@ -431,7 +431,7 @@ def _split(rows: list[EvalRow], train_fraction: float) -> tuple[_Source, int]:
 
 def _abstention_check(rows: list[EvalRow], cfg: PredictorConfig, fraction: float) -> dict[str, Any]:
     """A source without verified completions cannot be scored: show that it is refused."""
-    as_labels = [replace(r, completed=True) for r in rows]
+    as_labels = [replace(r, outcome="completed") for r in rows]
     split = time_group_split(as_labels, fraction)
     known = {r.record_id for r in split.train}
     history = History(to_observation(r, split.cutoff) for r in rows if r.record_id in known)
@@ -526,7 +526,8 @@ def evaluate_predictor(
         entry |= {
             "cutoff": s.cutoff.isoformat(),
             "n_train": len(labels),
-            "n_train_censored": sum(not o.completed for o in s.observations),
+            "n_train_stopped": sum(o.outcome == "stopped" for o in s.observations),
+            "n_train_open": sum(o.outcome == "open" for o in s.observations),
             "n_history_unusable": history.n_unusable,
             "n_test": len(s.test),
             "n_test_groups": len({r.group_key for r in s.test}),

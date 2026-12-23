@@ -42,7 +42,8 @@ class PreparedForecast:
     refusal: Forecast | None
     levels: tuple[LevelEvidence, ...] = ()
     n_completed: int = 0
-    n_censored: int = 0
+    n_stopped: int = 0
+    n_unfinished: int = 0
     nearest_models: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
 
@@ -72,7 +73,8 @@ class PreparedForecast:
             levels=self.levels,
             effective_sample_size=posterior.effective_sample_size,
             n_completed=self.n_completed,
-            n_censored=self.n_censored,
+            n_stopped=self.n_stopped,
+            n_unfinished=self.n_unfinished,
             nearest_models=self.nearest_models,
             notes=self.notes,
         )
@@ -106,16 +108,16 @@ def prepare(
         weights = kernel.weights(rows)
         n_eff = effective_sample_size(weights[done])
         if n_eff > 0:
-            estimates.append(
-                (level, rows, n_eff, product_limit(history.duration[rows], done, weights, rows))
+            estimate = product_limit(
+                history.duration[rows], done, weights, rows, history.stopped[rows]
             )
+            estimates.append((level, rows, n_eff, estimate))
 
     used = np.unique(np.concatenate([rows for _, rows in cohorts]))
-    n_completed = int(history.completed[used].sum())
-    n_censored = len(used) - n_completed
+    counts = _counts(history, used)
     if not estimates:
         refusal = _abstain(
-            "insufficient_history", "no_completed_history", n_censored=n_censored, notes=notes
+            "insufficient_history", "no_completed_history", counts=counts, notes=notes
         )
         return PreparedForecast(cfg, None, refusal)
 
@@ -131,23 +133,26 @@ def prepare(
         levels=tuple(
             LevelEvidence(
                 level=level,
-                n_completed=int(history.completed[rows].sum()),
-                n_censored=int((~history.completed[rows]).sum()),
+                **_counts(history, rows),
                 effective_sample_size=n_eff,
                 share=share,
             )
             for (level, rows, n_eff, _), share in zip(estimates, shares, strict=True)
         ),
-        n_completed=n_completed,
-        n_censored=n_censored,
+        **counts,
         nearest_models=neighbours,
         notes=notes,
     )
 
 
 def _abstain(
-    reason: Reason, detail: str, *, n_censored: int = 0, notes: tuple[str, ...] = ()
+    reason: Reason,
+    detail: str,
+    *,
+    counts: dict[str, int] | None = None,
+    notes: tuple[str, ...] = (),
 ) -> Forecast:
+    n = counts or {"n_completed": 0, "n_stopped": 0, "n_unfinished": 0}
     return Forecast(
         distribution=None,
         reason=reason,
@@ -155,10 +160,20 @@ def _abstain(
         cohort_level=None,
         levels=(),
         effective_sample_size=0.0,
-        n_completed=0,
-        n_censored=n_censored,
+        n_completed=n["n_completed"],
+        n_stopped=n["n_stopped"],
+        n_unfinished=n["n_unfinished"],
         notes=notes,
     )
+
+
+def _counts(h: History, rows: Ints) -> dict[str, int]:
+    completed, stopped = int(h.completed[rows].sum()), int(h.stopped[rows].sum())
+    return {
+        "n_completed": completed,
+        "n_stopped": stopped,
+        "n_unfinished": len(rows) - completed - stopped,
+    }
 
 
 def _shrinkage_shares(sizes: list[float], strength: float) -> list[float]:

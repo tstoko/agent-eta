@@ -13,6 +13,7 @@ from eta_predictor.distribution import DurationDistribution
 PREDICTOR_VERSION: Final = "0.1.0"
 METHOD: Final = "similarity_survival_v1"
 
+Outcome = Literal["completed", "stopped", "open"]
 Reason = Literal["insufficient_history", "unknown"]
 
 
@@ -20,15 +21,17 @@ Reason = Literal["insufficient_history", "unknown"]
 class Observation:
     """One historical execution, described only by what was known when it started.
 
-    ``completed`` means a verified successful finish after ``duration_seconds`` of active time.
-    Anything else (failed, cancelled, still running) is right-censored: it lasted *at least*
-    that long without succeeding.
+    ``outcome`` says what happened after ``duration_seconds`` of active time:
+
+    - ``completed``: verified successful finish. Only these are durations.
+    - ``stopped``: ended without success (failed, cancelled). It will never complete.
+    - ``open``: not known to have ended. It lasted *at least* this long (right-censored).
     """
 
     observation_id: str
     target_type: str
     duration_seconds: float
-    completed: bool
+    outcome: Outcome
     #: When this information became known. Invisible to forecasts made earlier.
     available_at: datetime
     #: Source stratum (e.g. source type). Different strata are not pooled by default.
@@ -91,7 +94,8 @@ class PredictorConfig:
 class LevelEvidence:
     level: str
     n_completed: int
-    n_censored: int
+    n_stopped: int
+    n_unfinished: int
     effective_sample_size: float
     #: Share of the pooled estimate before conditioning on elapsed time.
     share: float
@@ -109,7 +113,8 @@ class Forecast:
     levels: tuple[LevelEvidence, ...]
     effective_sample_size: float
     n_completed: int
-    n_censored: int
+    n_stopped: int
+    n_unfinished: int
     nearest_models: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
     method: str = METHOD

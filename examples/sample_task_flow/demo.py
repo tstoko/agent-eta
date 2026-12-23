@@ -5,7 +5,7 @@ Sends the fixture in three shuffled batches (out-of-order delivery), re-sends on
 
     python examples/sample_task_flow/demo.py --url http://127.0.0.1:8000 [--api-key KEY]
 
-The fixture is synthetic and labelled as such; no forecast/ETA is produced at M1.
+The fixture is synthetic and labelled as such. For forecasts see examples/forecast_demo/demo.py.
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ def main() -> None:
             f"{t['task_id']:<10}{t['agent_id'] or '-':<12}{t['status']:<11}{t['attempt']:<9}"
             f"{'-' if dur is None else f'{dur:.0f}':<10}{','.join(t['upstream_task_ids']) or '-'}"
         )
-    print("\nNo ETA shown: forecasting arrives in M2 and requires real history.")
+    print("\nNo ETA shown: see examples/forecast_demo/demo.py for forecasts from measured history.")
 
 
 if __name__ == "__main__":

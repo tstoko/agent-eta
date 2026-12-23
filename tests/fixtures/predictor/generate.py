@@ -35,7 +35,7 @@ def row(i: int, seconds: float, **kw: Any) -> dict[str, Any]:
         "observation_id": f"o{i:03d}",
         "target_type": "agent_run",
         "duration_seconds": seconds,
-        "completed": True,
+        "outcome": "completed",
         "available_at": when(minutes=i + 1),
         "stratum": "sdk_instrumented",
         "task_category": "research",
@@ -88,7 +88,7 @@ def varied(seed: int, n: int) -> list[dict[str, Any]]:
         row(
             i,
             round(math.exp(rng.gauss(3, 1)), 3),
-            completed=rng.random() < 0.8,
+            outcome=rng.choice(["completed"] * 6 + ["stopped", "open"]),
             available_at=when(hours=round(rng.expovariate(1 / 400), 2)),
             task_category=rng.choice([None, "research", "code"]),
             provider=rng.choice([None, "acme", "other"]),
@@ -131,18 +131,29 @@ def cases() -> list[dict[str, Any]]:
         ),
         case(
             "censored_history",
-            "Failed/cancelled/running executions move probability later.",
-            ramp(12) + ramp(5, 22, 6, 20, completed=False),
+            "Executions still running move probability later.",
+            ramp(12) + ramp(5, 22, 6, 20, outcome="open"),
+        ),
+        case(
+            "failures_do_not_shift_durations",
+            "Failed/cancelled executions ended: they neither count as durations nor as open.",
+            ramp(12) + ramp(8, 22, 60, 20, outcome="stopped"),
+        ),
+        case(
+            "failures_next_to_open_executions",
+            "Competing ends and censoring together.",
+            ramp(12) + ramp(5, 21, 7, 20, outcome="stopped") + ramp(5, 24, 9, 30, outcome="open"),
+            elapsed_active_seconds=18.0,
         ),
         case(
             "unresolved_tail",
             "The longest executions never finished: upper quantiles are null.",
-            ramp(12, 10, 2) + ramp(5, 100, 1, 20, completed=False),
+            ramp(12, 10, 2) + ramp(5, 100, 1, 20, outcome="open"),
         ),
         case(
             "event_before_censoring_ties",
             "At equal durations completions precede censorings.",
-            ramp(8, 40, 0) + ramp(4, 40, 0, 10, completed=False) + ramp(6, 60, 5, 20),
+            ramp(8, 40, 0) + ramp(4, 40, 0, 10, outcome="open") + ramp(6, 60, 5, 20),
         ),
         case(
             "identical_durations_get_a_floor",
@@ -265,7 +276,11 @@ def cases() -> list[dict[str, Any]]:
             ramp(20, target_type="model_call"),
         ),
         case("empty_history", "Nothing to compare with.", []),
-        case("only_censored", "No verified completion.", ramp(20, completed=False)),
+        case(
+            "only_censored",
+            "No verified completion.",
+            ramp(10, outcome="open") + ramp(10, first=20, outcome="stopped"),
+        ),
         case("four_runs", "Below the minimum effective sample size.", ramp(4)),
         case(
             "elapsed_beyond_history",
@@ -276,7 +291,7 @@ def cases() -> list[dict[str, Any]]:
         case(
             "median_unresolved",
             "Most comparable executions never finished.",
-            ramp(8) + ramp(40, 1000, 1, 20, completed=False),
+            ramp(8) + ramp(40, 1000, 1, 20, outcome="open"),
         ),
         case("unknown_target_type", "No target type.", ramp(20), target_type=None),
         case("unknown_elapsed", "Start not observed.", ramp(20), elapsed_active_seconds=None),

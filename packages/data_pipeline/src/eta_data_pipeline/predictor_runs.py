@@ -154,8 +154,9 @@ def _source_section(name: str, entry: dict[str, Any]) -> list[str]:
         return lines
     lines += [
         f"Cutoff `{entry['cutoff']}`; train {entry['n_train']:,} completions plus "
-        f"{entry['n_train_censored']:,} censored rows; test {entry['n_test']:,} rows in "
-        f"{entry['n_test_groups']:,} sessions, of which {entry['n_scored_sample']:,} scored.",
+        f"{entry['n_train_stopped']:,} failed and {entry['n_train_open']:,} unfinished rows; "
+        f"test {entry['n_test']:,} rows in {entry['n_test_groups']:,} sessions, "
+        f"of which {entry['n_scored_sample']:,} scored.",
         "",
         "### At task start",
     ]
@@ -275,8 +276,10 @@ def render_predictor_report(run: EvaluationRun, snap: TrainingSnapshot) -> str:
         "“inconclusive” means the interval includes zero.",
         "- No accuracy target is implied; these are measured results.",
     ]
-    if censored := snap.card.get("censored_by_outcome"):
-        lines.append(f"- Censored history, never scored: {_counts(censored)}.")
+    if others := snap.card.get("unsuccessful_by_outcome"):
+        lines.append(
+            f"- Rows without a verified success, never durations or scored: {_counts(others)}."
+        )
     for name, entry in r["by_source"].items():
         lines += _source_section(name, entry)
     lines += ["", "## Leave one source out"]

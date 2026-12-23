@@ -422,24 +422,28 @@ def _import_fixtures(session: Session, fixtures_root: Path) -> Catalogue:
     return catalogue
 
 
-def test_censored_snapshot_is_separate_and_labelled(session: Session, fixtures_root: Path) -> None:
+def test_unsuccessful_snapshot_is_separate_and_labelled(
+    session: Session, fixtures_root: Path
+) -> None:
     catalogue = _import_fixtures(session, fixtures_root)
     plain = create_snapshot(session, catalogue, name="p", target_type="tool_call")
-    censored = create_snapshot(
-        session, catalogue, name="c", target_type="tool_call", include_censored=True
+    broad = create_snapshot(
+        session, catalogue, name="c", target_type="tool_call", include_unsuccessful=True
     )
-    assert plain.snapshot_id != censored.snapshot_id
-    assert "censored" not in plain.definition  # M1.5 snapshot ids stay reproducible
+    assert plain.snapshot_id != broad.snapshot_id
+    assert "unsuccessful" not in plain.definition  # M1.5 snapshot ids stay reproducible
     assert all(r.completed for r in load_rows(session, plain.snapshot_id))
-    rows = load_rows(session, censored.snapshot_id)
+    rows = load_rows(session, broad.snapshot_id)
     failed = [r for r in rows if not r.completed]
     assert failed and len(rows) - len(failed) == plain.record_count
-    assert sum(censored.card["censored_by_outcome"].values()) == len(failed)
+    assert sum(broad.card["unsuccessful_by_outcome"].values()) == len(failed)
     assert {r.target_type for r in rows} == {"tool_call"}
     assert all(r.task_category for r in rows)  # tool calls are categorised by tool
 
 
-def test_censored_snapshot_respects_the_rights_gate(session: Session, fixtures_root: Path) -> None:
+def test_unsuccessful_snapshot_respects_the_rights_gate(
+    session: Session, fixtures_root: Path
+) -> None:
     catalogue = _import_fixtures(session, fixtures_root)
     blocked = catalogue.model_copy(
         update={
@@ -452,7 +456,7 @@ def test_censored_snapshot_respects_the_rights_gate(session: Session, fixtures_r
         }
     )
     snap = create_snapshot(
-        session, blocked, name="x", target_type="tool_call", include_censored=True
+        session, blocked, name="x", target_type="tool_call", include_unsuccessful=True
     )
     assert snap.record_count == 0
 
@@ -462,7 +466,7 @@ def test_predictor_evaluation_end_to_end(
 ) -> None:
     catalogue = _import_fixtures(session, fixtures_root)
     snap = create_snapshot(
-        session, catalogue, name="m", target_type="model_call", include_censored=True
+        session, catalogue, name="m", target_type="model_call", include_unsuccessful=True
     )
     run = run_predictor_evaluation(session, snap.snapshot_id, min_n=10, bootstrap=50)
     again = run_predictor_evaluation(session, snap.snapshot_id, min_n=10, bootstrap=50)
@@ -479,7 +483,7 @@ def test_sessions_without_verified_outcome_are_refused(
 ) -> None:
     catalogue = _import_fixtures(session, fixtures_root)
     snap = create_snapshot(
-        session, catalogue, name="s", target_type="agent_session", include_censored=True
+        session, catalogue, name="s", target_type="agent_session", include_unsuccessful=True
     )
     run = run_predictor_evaluation(session, snap.snapshot_id, min_n=5, bootstrap=50)
     check = run.results["by_source"]["harvard_freeinference"]["abstention_check"]

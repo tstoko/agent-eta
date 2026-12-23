@@ -27,7 +27,7 @@ def obs(i: int, seconds: float, **kw: Any) -> Observation:
         "observation_id": f"o{i:04d}",
         "target_type": "agent_run",
         "duration_seconds": seconds,
-        "completed": True,
+        "outcome": "completed",
         "available_at": NOW - timedelta(hours=1, seconds=i),
         "stratum": "sdk_instrumented",
         "task_category": "research",
@@ -265,17 +265,27 @@ def test_the_task_itself_is_excluded() -> None:
 
 
 def test_incomplete_executions_are_never_success_durations() -> None:
-    f = run(many(50, lambda i: 10.0 + i, completed=False))
+    f = run(many(50, lambda i: 10.0 + i, outcome="open"))
     assert (f.reason, f.detail) == ("insufficient_history", "no_completed_history")
-    mixed = run(many(20, lambda i: 100.0 + i) + many(20, lambda i: 1.0, start=50, completed=False))
+    mixed = run(many(20, lambda i: 100.0 + i) + many(20, lambda i: 1.0, start=50, outcome="open"))
     assert mixed.distribution is not None
     assert mixed.distribution.support.min() >= 100
-    assert (mixed.n_completed, mixed.n_censored) == (20, 20)
+    assert (mixed.n_completed, mixed.n_unfinished, mixed.n_stopped) == (20, 20, 0)
+
+
+def test_failed_executions_are_counted_but_never_shape_success_durations() -> None:
+    done = many(20, lambda i: 100.0 + i)
+    for seconds in (1.0, 5000.0):
+        f = run(done + many(30, lambda i, s=seconds: s, start=50, outcome="stopped"))  # type: ignore[misc]
+        assert (f.n_completed, f.n_stopped, f.n_unfinished) == (20, 30, 0)
+        assert median(f) == pytest.approx(median(run(done)))
+    f = run(many(50, lambda i: 10.0 + i, outcome="stopped"))
+    assert (f.reason, f.detail) == ("insufficient_history", "no_completed_history")
 
 
 def test_long_running_unfinished_tasks_lengthen_the_forecast() -> None:
     done = many(20, lambda i: 10.0 + i)
-    still_running = many(8, lambda i: 25.0, start=50, completed=False)
+    still_running = many(8, lambda i: 25.0, start=50, outcome="open")
     assert median(run(done + still_running)) > median(run(done))
 
 
@@ -306,7 +316,7 @@ def test_elapsed_beyond_supported_history_abstains() -> None:
 
 
 def test_mostly_unfinished_history_abstains_rather_than_guessing_the_median() -> None:
-    f = run(many(8, lambda i: 10.0 + i) + many(40, lambda i: 1000.0, start=100, completed=False))
+    f = run(many(8, lambda i: 10.0 + i) + many(40, lambda i: 1000.0, start=100, outcome="open"))
     assert (f.reason, f.detail) == ("insufficient_history", "median_beyond_supported_history")
 
 
@@ -342,7 +352,7 @@ def test_random_histories_never_give_negative_or_crossing_quantiles(seed: int) -
         obs(
             i,
             float(rng.lognormal(2, 1.5)),
-            completed=bool(rng.random() < 0.8),
+            outcome=("completed", "completed", "completed", "stopped", "open")[rng.integers(5)],
             model_id=[None, "alpha-1", "b", "c"][rng.integers(4)],
             provider=[None, "acme", "other"][rng.integers(3)],
             task_category=[None, "research", "code"][rng.integers(3)],

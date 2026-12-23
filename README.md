@@ -1,6 +1,6 @@
 # Universal AI ETA — build handoff
 
-**Status:** M0, M1 and M1.5 implemented (Python backend): canonical events and run/task history; rights-gated, metadata-only public trace imports with a reproducible baseline evaluation. No forecasting API yet (M2), no browser extension or dashboard yet. See [`docs/STATUS.md`](docs/STATUS.md).
+**Status:** M0, M1, M1.5 and the engine, API and evaluation parts of M2 are implemented (Python backend): canonical events and run/task history; rights-gated, metadata-only public trace imports; task forecasts from a workspace's own history, with stored snapshots and calibration. No workflow forecasts (M3), browser extension or dashboard yet. See [`docs/STATUS.md`](docs/STATUS.md).
 
 **What to give a coding agent:** Open this folder as the project requirements and instruct it to read `AGENTS.md` first. Then implement `MILESTONES.md` in order while treating `PRODUCT_SPEC.md`, `TECHNICAL_SPEC.md`, and `DATA_INGESTION.md` as the source of truth.
 
@@ -104,18 +104,50 @@ uv run eta-data evaluate <snapshot_id> --out docs/evaluations/my_run
 
 Imports are idempotent (`--replay` re-reads and inserts nothing new) and resume from their last committed chunk after an interruption.
 
+### Forecasts (M2)
+
+With the API running against a new database (see Quickstart):
+
+```bash
+make forecast-demo                                # local mode
+make forecast-demo ARGS="--api-key <key>"         # api_key mode
+```
+
+The demo does real timed work and shows a refusal with no history, forecasts at the start and halfway through a task, a refusal once a task outlasts its history, a waiting task, and the calibration report.
+
+```bash
+curl -s "http://127.0.0.1:8000/v1/tasks/<task_id>/forecast?quantiles=0.5,0.8,0.9"
+curl -s "http://127.0.0.1:8000/v1/metrics/calibration"
+```
+
+How to read a forecast:
+
+- `p80` is the time by which 80% of comparable executions finish, if they complete successfully.
+- A null quantile means history does not support it. `reason` and `reason_detail` say why. At least five comparable completed tasks are needed for any estimate and about nine for P90.
+- History is the authenticated workspace's own tasks of the same `task_type` and `source_type`. Imported public data is never used.
+- To be usable as history, a task needs `task_type`, a `task_started` event and a `task_completed` event. After `task_waiting` or `task_blocked`, send `task_started` again when work resumes.
+- Upgrading: `eta-api migrate` applies migration `0003` and derives timing for tasks already stored.
+
+The algorithm is specified in [`docs/predictor.md`](docs/predictor.md). Measured results, including where the predictor loses to simple baselines, are in [`docs/evaluations/m2_predictor/FINDINGS.md`](docs/evaluations/m2_predictor/FINDINGS.md). To repeat them on imported data:
+
+```bash
+uv run eta-data snapshot --name m2 --target-type model_call --include-unsuccessful
+uv run eta-data evaluate-predictor <snapshot_id> --out docs/evaluations/my_run
+```
+
 ### Layout
 
 ```text
 packages/schemas/       eta_schemas: canonical event schema v1 + historical record schema
 packages/data_sources/  eta_data_sources: rights catalogue + metadata-only parsers
 packages/data_pipeline/ eta_data_pipeline: import, quarantine, quality, snapshots, `eta-data` CLI
-packages/evaluation/    eta_evaluation: time-split baselines and metrics (pure)
+packages/evaluation/    eta_evaluation: time-split baselines, predictor comparison, metrics (pure)
+packages/predictor/     eta_predictor: similar-history duration forecasts (pure, NumPy only)
 services/api/       eta_api: FastAPI app, SQLAlchemy models, Alembic migrations, lifecycle reducer, CLI
-examples/           sample_task_flow demo (stdlib HTTP client)
-tests/fixtures/     event fixtures; sources/ = pinned metadata-only trace samples + ATTRIBUTION.md
+examples/           sample_task_flow and forecast_demo (stdlib HTTP clients)
+tests/fixtures/     event fixtures; predictor/ = shared golden forecast cases; sources/ = pinned metadata-only trace samples + ATTRIBUTION.md
 infra/              docker-compose.yml (PostgreSQL + API)
-docs/               status, ADRs, generated OpenAPI
+docs/               status, ADRs, predictor algorithm, evaluations, generated OpenAPI
 ```
 
 ### API (v1, implemented)
@@ -127,6 +159,8 @@ docs/               status, ADRs, generated OpenAPI
 | GET | `/v1/runs/{id}` | Run, derived task states, finish-to-start dependencies |
 | GET | `/v1/runs/{id}/events` | Stable-ordered event log |
 | GET | `/v1/tasks/{id}` | Task state + its events + lifecycle anomalies |
+| GET | `/v1/tasks/{id}/forecast` | `quantiles=0.5,0.8,0.9`; stores an immutable snapshot |
+| GET | `/v1/metrics/calibration` | `target_type`, `source_type`, `selection=first\|last\|all` |
 | GET | `/healthz`, `/readyz` | Liveness / DB readiness |
 
-Forecast, workflow, stream, export and delete endpoints in `TECHNICAL_SPEC.md` §8 are **not implemented yet**.
+Workflow, stream, export and delete endpoints in `TECHNICAL_SPEC.md` §8 are **not implemented yet**.

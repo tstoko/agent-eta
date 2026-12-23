@@ -121,19 +121,32 @@ def reference_forecast(case: dict[str, Any]) -> dict[str, Any]:
     fitted = []
     for name, rows in levels:
         weighted = sorted(
-            ((r["duration_seconds"], not r["completed"], weight(r), r) for r in rows),
+            (
+                (
+                    r["duration_seconds"],
+                    ("completed", "stopped", "open").index(r["outcome"]),
+                    weight(r),
+                    r,
+                )
+                for r in rows
+            ),
             key=lambda x: (x[0], x[1]),
         )
-        events = [w for _, censored, w, _ in weighted if not censored]
+        events = [w for _, kind, w, _ in weighted if kind == 0]
         if not events:
             continue
         n_eff = sum(events) ** 2 / sum(w * w for w in events)
         survival, mass = 1.0, {}
-        for i, (_, censored, w, r) in enumerate(weighted):
-            if not censored:
-                hazard = w / sum(x[2] for x in weighted[i:])
+        for i, (_, kind, w, r) in enumerate(weighted):
+            if kind == 2:
+                continue
+            hazard = w / sum(x[2] for x in weighted[i:])
+            if kind == 0:
                 mass[r["observation_id"]] = survival * hazard
-                survival *= 1 - hazard
+            survival *= 1 - hazard
+        relevant = sum(mass.values()) + survival
+        mass = {oid: m / relevant for oid, m in mass.items()}
+        survival /= relevant
         fitted.append((name, n_eff, mass, survival))
     if not fitted:
         return _abstain("insufficient_history", "no_completed_history")
@@ -204,7 +217,7 @@ def reference_forecast(case: dict[str, Any]) -> dict[str, Any]:
 def _nearest(ctx: Row, scope: list[Row], cfg: Row) -> list[str]:
     def profile(model: str) -> tuple[int, float, dict[str, float | None]] | None:
         rows = [r for r in scope if r["model_id"] == model][-200:]
-        done = [math.log(r["duration_seconds"]) for r in rows if r["completed"]]
+        done = [math.log(r["duration_seconds"]) for r in rows if r["outcome"] == "completed"]
         if len(done) < cfg["min_model_observations"]:
             return None
         features: dict[str, float | None] = {}

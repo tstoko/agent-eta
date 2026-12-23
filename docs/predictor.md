@@ -12,13 +12,18 @@ stdlib-only implementation written as straight-line code; it is the easiest star
 successful completion. Waiting and blocked time is not part of `T`. A forecast is the distribution
 of `T - e` given `T > e`, where `e` is the active time already spent.
 
-Failed, cancelled and unfinished executions are right-censored at the active time they reached.
-They never count as durations. This assumes censoring is independent of how long the execution
-would have taken, so a forecast means "time to completion if this execution completes".
+Every forecast means "time to completion **if this execution completes**". Failure is not predicted.
+Accordingly, past executions have one of three outcomes:
+
+- `completed`: a verified success. Only these are durations.
+- `stopped`: failed or cancelled. It ended and will never complete, so it is a *competing end*, not
+  something that would have run longer.
+- `open`: not known to have ended. It is right-censored: it lasts at least as long as observed. This
+  assumes that being unfinished says nothing else about how long it will take.
 
 ## Inputs
 
-- **Observation:** id, `target_type`, `duration_seconds`, `completed`, `available_at`, `stratum`
+- **Observation:** id, `target_type`, `duration_seconds`, `outcome`, `available_at`, `stratum`
   (source type), `task_category`, `provider`, `model_id`, `numeric` and `categorical` features known
   at start.
 - **Context:** the same descriptive fields for the task, `as_of`, `elapsed_active_seconds`, and the
@@ -58,9 +63,13 @@ would have taken, so a forecast means "time to completion if this execution comp
      standard deviation of the known values in the broadest cohort, at least `min_numeric_scale`.
      An unknown candidate value gets the maximum distance;
    - categorical: the feature's weight when the candidate differs or is unknown, else 0.
-5. **Product-limit estimate** per cohort. Sort by duration, completions before censorings at ties.
-   Walking up with survival `S = 1`, each completion has hazard `h = w / (sum of remaining w)`, gets
-   mass `S*h`, then `S *= 1 - h`. What is left at the end is the **unresolved tail**.
+5. **Completion-time estimate** per cohort (weighted Aalen-Johansen, conditional on completing). Sort
+   by duration; at ties completed, then stopped, then open. Walk up with survival `S = 1`. Each
+   completed or stopped row has hazard `h = w / (sum of remaining w)`. A completed row gets mass
+   `S*h`. Then `S *= 1 - h` for both. Open rows only leave the remaining weight. The final `S` is the
+   **unresolved tail**. Divide the masses and the tail by their sum. With no open rows this is exactly
+   the weighted distribution of completed durations, whatever failed; with no stopped rows it is
+   Kaplan-Meier.
 6. **Shrinkage.** `n_eff = (Σw)² / Σw²` over completions. Skip cohorts without completions. From the most
    specific down, a cohort keeps `n_eff / (n_eff + shrinkage_strength)` of the share still
    unassigned; the broadest takes the rest. Masses of the same observation are added together, so

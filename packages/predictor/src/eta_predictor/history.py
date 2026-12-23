@@ -46,7 +46,8 @@ class History:
         self._available = [_seconds(o.available_at) for o in self._rows]
         self.available: Floats = np.array(self._available, dtype=np.float64)
         self.duration: Floats = np.array([o.duration_seconds for o in self._rows], dtype=np.float64)
-        self.completed = np.array([o.completed for o in self._rows], dtype=np.bool_)
+        self.completed = np.array([o.outcome == "completed" for o in self._rows], dtype=np.bool_)
+        self.stopped = np.array([o.outcome == "stopped" for o in self._rows], dtype=np.bool_)
         self._codes: dict[str, dict[str, int]] = {}
         self._coded: dict[str, Ints] = {}
         for name in _COLUMNS:
