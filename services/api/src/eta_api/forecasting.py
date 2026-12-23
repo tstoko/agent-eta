@@ -44,6 +44,14 @@ CALIBRATION_LIMIT = 20_000
 #: Recent forecasts consulted for the confidence label of a new one.
 _CONFIDENCE_LIMIT = 500
 
+#: Said out loud whenever the most relevant history was missing.
+_FALLBACK_NOTES: Final = {
+    "nearest_model": "too little history for this model; based on other models with a similar "
+    "measured workload",
+    "target_type": "too little closely matching history; based on tasks of the same type, "
+    "including other task categories and models",
+}
+
 _TERMINAL = frozenset(s.value for s in TERMINAL_STATUSES)
 Selection = Literal["first", "last", "all"]
 
@@ -245,6 +253,8 @@ def forecast_task(
         assumptions.append("active time only; when execution (re)starts is not predicted")
     elif f.distribution is not None:
         assumptions.append("no further waiting or blocked time")
+    if f.cohort_level in _FALLBACK_NOTES:
+        assumptions.append(_FALLBACK_NOTES[f.cohort_level])
     if timing.clock_ahead:
         assumptions.append("the client clock is ahead of the server; elapsed time counted as zero")
     remaining = active if reason is None else dict.fromkeys(active)

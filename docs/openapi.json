@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal AI ETA API",
-    "description": "Canonical event ingestion and run/task history (M1). Forecast endpoints arrive in M2; this service never fabricates ETAs.",
+    "description": "Canonical event ingestion, run/task history and task forecasts from the workspace's own completed tasks. Without enough comparable history a forecast is null with a reason; this service never fabricates ETAs.",
     "version": "0.1.0"
   },
   "paths": {
@@ -330,10 +330,306 @@
           }
         }
       }
+    },
+    "/v1/tasks/{task_id}/forecast": {
+      "get": {
+        "tags": [
+          "forecasts"
+        ],
+        "summary": "Get Task Forecast",
+        "description": "Remaining time from this workspace's own comparable history. Stores a snapshot.",
+        "operationId": "get_task_forecast_v1_tasks__task_id__forecast_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "quantiles",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated probabilities between 0 and 1, at most 20",
+              "default": "0.5,0.8,0.9",
+              "title": "Quantiles"
+            },
+            "description": "Comma-separated probabilities between 0 and 1, at most 20"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskForecastOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed quantiles"
+          },
+          "401": {
+            "description": "Missing or invalid API key"
+          },
+          "404": {
+            "description": "Task not found in this workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/metrics/calibration": {
+      "get": {
+        "tags": [
+          "forecasts"
+        ],
+        "summary": "Get Calibration",
+        "description": "Stored forecasts compared with what actually happened, for this workspace only.",
+        "operationId": "get_calibration_v1_metrics_calibration_get",
+        "parameters": [
+          {
+            "name": "target_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Type"
+            }
+          },
+          {
+            "name": "source_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Type"
+            }
+          },
+          {
+            "name": "selection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "first",
+                "last",
+                "all"
+              ],
+              "type": "string",
+              "default": "first",
+              "title": "Selection"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibrationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "CalibrationExclusions": {
+        "properties": {
+          "still_open": {
+            "type": "integer",
+            "title": "Still Open"
+          },
+          "not_successful": {
+            "type": "integer",
+            "title": "Not Successful"
+          },
+          "superseded_by_retry": {
+            "type": "integer",
+            "title": "Superseded By Retry"
+          },
+          "generated_after_finish": {
+            "type": "integer",
+            "title": "Generated After Finish"
+          }
+        },
+        "type": "object",
+        "required": [
+          "still_open",
+          "not_successful",
+          "superseded_by_retry",
+          "generated_after_finish"
+        ],
+        "title": "CalibrationExclusions"
+      },
+      "CalibrationOut": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace Id"
+          },
+          "selection": {
+            "type": "string",
+            "enum": [
+              "first",
+              "last",
+              "all"
+            ],
+            "title": "Selection"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "definitions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Definitions"
+          },
+          "target_types": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TargetCalibration"
+            },
+            "type": "object",
+            "title": "Target Types"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "selection",
+          "truncated",
+          "definitions",
+          "target_types"
+        ],
+        "title": "CalibrationOut"
+      },
+      "CohortLevelOut": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "n_completed": {
+            "type": "integer",
+            "title": "N Completed"
+          },
+          "n_censored": {
+            "type": "integer",
+            "title": "N Censored"
+          },
+          "effective_sample_size": {
+            "type": "number",
+            "title": "Effective Sample Size"
+          },
+          "share": {
+            "type": "number",
+            "title": "Share"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "n_completed",
+          "n_censored",
+          "effective_sample_size",
+          "share"
+        ],
+        "title": "CohortLevelOut"
+      },
+      "CohortOut": {
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "n_completed": {
+            "type": "integer",
+            "title": "N Completed"
+          },
+          "n_censored": {
+            "type": "integer",
+            "title": "N Censored"
+          },
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/CohortLevelOut"
+            },
+            "type": "array",
+            "title": "Levels"
+          },
+          "nearest_models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Nearest Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "n_completed",
+          "n_censored",
+          "levels",
+          "nearest_models"
+        ],
+        "title": "CohortOut"
+      },
       "DependencyOut": {
         "properties": {
           "upstream_task_id": {
@@ -463,6 +759,55 @@
         ],
         "title": "EventOut"
       },
+      "ForecastMetrics": {
+        "properties": {
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "mae_seconds": {
+            "type": "number",
+            "title": "Mae Seconds"
+          },
+          "median_ae_seconds": {
+            "type": "number",
+            "title": "Median Ae Seconds"
+          },
+          "mean_bias_seconds": {
+            "type": "number",
+            "title": "Mean Bias Seconds"
+          },
+          "median_bias_seconds": {
+            "type": "number",
+            "title": "Median Bias Seconds"
+          },
+          "quantiles": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QuantileScore"
+            },
+            "type": "object",
+            "title": "Quantiles"
+          },
+          "intervals": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/IntervalScore"
+            },
+            "type": "object",
+            "title": "Intervals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "n",
+          "mae_seconds",
+          "median_ae_seconds",
+          "mean_bias_seconds",
+          "median_bias_seconds",
+          "quantiles",
+          "intervals"
+        ],
+        "title": "ForecastMetrics"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -550,6 +895,52 @@
           "items"
         ],
         "title": "IngestResponse"
+      },
+      "IntervalScore": {
+        "properties": {
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "coverage": {
+            "type": "number",
+            "title": "Coverage"
+          },
+          "mean_width_seconds": {
+            "type": "number",
+            "title": "Mean Width Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "n",
+          "coverage",
+          "mean_width_seconds"
+        ],
+        "title": "IntervalScore"
+      },
+      "QuantileScore": {
+        "properties": {
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "coverage": {
+            "type": "number",
+            "title": "Coverage"
+          },
+          "pinball": {
+            "type": "number",
+            "title": "Pinball"
+          }
+        },
+        "type": "object",
+        "required": [
+          "n",
+          "coverage",
+          "pinball"
+        ],
+        "title": "QuantileScore"
       },
       "RunDetail": {
         "properties": {
@@ -746,6 +1137,55 @@
         ],
         "title": "RunOut"
       },
+      "TargetCalibration": {
+        "properties": {
+          "n_forecasts": {
+            "type": "integer",
+            "title": "N Forecasts"
+          },
+          "abstention_rate": {
+            "type": "number",
+            "title": "Abstention Rate"
+          },
+          "n_scored": {
+            "type": "integer",
+            "title": "N Scored"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/CalibrationExclusions"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForecastMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "segments": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/ForecastMetrics"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Segments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "n_forecasts",
+          "abstention_rate",
+          "n_scored",
+          "excluded",
+          "metrics",
+          "segments"
+        ],
+        "title": "TargetCalibration"
+      },
       "TaskDetail": {
         "properties": {
           "task_id": {
@@ -868,6 +1308,28 @@
             ],
             "title": "Active Duration Seconds"
           },
+          "waiting_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Seconds"
+          },
+          "blocked_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Seconds"
+          },
           "source_type": {
             "anyOf": [
               {
@@ -975,6 +1437,8 @@
           "finished_at",
           "last_event_at",
           "active_duration_seconds",
+          "waiting_seconds",
+          "blocked_seconds",
           "source_type",
           "source_name",
           "provider",
@@ -987,6 +1451,246 @@
           "events"
         ],
         "title": "TaskDetail"
+      },
+      "TaskForecastOut": {
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "title": "Target Id"
+          },
+          "target_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Type"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "predicted_start_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Start At"
+          },
+          "predicted_finish_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Finish At"
+          },
+          "remaining_seconds": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Remaining Seconds"
+          },
+          "active_remaining_seconds": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Active Remaining Seconds"
+          },
+          "elapsed_active_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Active Seconds"
+          },
+          "waiting_seconds": {
+            "type": "number",
+            "title": "Waiting Seconds"
+          },
+          "blocked_seconds": {
+            "type": "number",
+            "title": "Blocked Seconds"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "insufficient_history",
+                  "unknown",
+                  "finished"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Detail"
+          },
+          "actual_finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Finished At"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "predictor_version": {
+            "type": "string",
+            "title": "Predictor Version"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Type"
+          },
+          "history_scope": {
+            "type": "string",
+            "const": "workspace",
+            "title": "History Scope"
+          },
+          "effective_sample_size": {
+            "type": "number",
+            "title": "Effective Sample Size"
+          },
+          "cohort": {
+            "$ref": "#/components/schemas/CohortOut"
+          },
+          "confidence_label": {
+            "type": "string",
+            "enum": [
+              "none",
+              "limited_history",
+              "medium"
+            ],
+            "title": "Confidence Label"
+          },
+          "confidence_reason": {
+            "type": "string",
+            "title": "Confidence Reason"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assumptions"
+          },
+          "prediction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prediction Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_id",
+          "target_type",
+          "as_of",
+          "status",
+          "attempt",
+          "predicted_start_at",
+          "predicted_finish_at",
+          "remaining_seconds",
+          "active_remaining_seconds",
+          "elapsed_active_seconds",
+          "waiting_seconds",
+          "blocked_seconds",
+          "reason",
+          "reason_detail",
+          "actual_finished_at",
+          "method",
+          "predictor_version",
+          "source_type",
+          "history_scope",
+          "effective_sample_size",
+          "cohort",
+          "confidence_label",
+          "confidence_reason",
+          "assumptions",
+          "prediction_id"
+        ],
+        "title": "TaskForecastOut",
+        "description": "``pNN`` is the NN-th percentile: under the stated assumptions NN% of comparable\nexecutions finish by then. Null quantiles are outside what history supports."
       },
       "TaskOut": {
         "properties": {
@@ -1110,6 +1814,28 @@
             ],
             "title": "Active Duration Seconds"
           },
+          "waiting_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Seconds"
+          },
+          "blocked_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Seconds"
+          },
           "source_type": {
             "anyOf": [
               {
@@ -1210,6 +1936,8 @@
           "finished_at",
           "last_event_at",
           "active_duration_seconds",
+          "waiting_seconds",
+          "blocked_seconds",
           "source_type",
           "source_name",
           "provider",

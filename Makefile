@@ -1,4 +1,4 @@
-.PHONY: setup lint typecheck test check migrate serve demo openapi up down \
+.PHONY: setup lint typecheck test check migrate serve demo forecast-demo openapi up down \
 	data-sources data-fixtures data-import-fixtures attribution
 
 # Workspace sources on PYTHONPATH: makes every command independent of editable-install .pth
@@ -22,6 +22,8 @@ serve:      ## dev server; set ETA_AUTH_MODE=local for keyless loopback use
 	$(RUN) eta-api serve --reload
 demo:
 	$(RUN) python examples/sample_task_flow/demo.py
+forecast-demo:  ## needs a running API; pass ARGS="--url ... [--api-key ...]"
+	$(RUN) python examples/forecast_demo/demo.py $(ARGS)
 openapi:
 	$(RUN) eta-api openapi > docs/openapi.json
 up:

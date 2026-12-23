@@ -174,8 +174,8 @@ def _source_section(name: str, entry: dict[str, Any]) -> list[str]:
     lines += ["### While running", ""]
     lines.append(
         "`train_pNN` checkpoints are fixed elapsed times taken from training durations. "
-        "`life_NNpct` checkpoints are fractions of the realised duration, so they depend on the outcome and "
-        "nominal coverage is not expected there."
+        "`life_NNpct` checkpoints are fractions of the realised duration, so they depend "
+        "on the outcome and nominal coverage is not expected there."
     )
     rows = []
     for label, cp in entry["checkpoints"].items():

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -387,6 +388,29 @@ def test_public_dataset_history_never_enters_a_live_forecast(
         with db.engine.begin() as conn:
             for t in ("dataset_records", "import_batches", "data_sources"):
                 conn.execute(text(f"DELETE FROM {t}"))
+
+
+def test_fallback_cohorts_are_named_in_the_assumptions(api: TestClient, workspace: MakeWs) -> None:
+    h = workspace("wk_a")
+    post(api, h, history(20, ramp, attributes={"input_tokens": 500}))
+    post(api, h, [start(task_id="cat", task_category="never-seen")])
+    new_model = {"model_id": "m9", "provider": "p9", "attributes": {"input_tokens": 500}}
+    post(api, h, [start(task_id="mod", **new_model), start()])
+    other_category, other_model, plain = (get(api, h, t) for t in ("cat", "mod", "live"))
+    assert other_category["cohort"]["level"] == "target_type"
+    assert any("other task categories" in a for a in other_category["assumptions"])
+    assert other_model["cohort"]["level"] == "nearest_model"
+    assert any("other models" in a for a in other_model["assumptions"])
+    assert not any("other" in a for a in plain["assumptions"])
+
+
+def test_concurrent_forecasts_all_succeed(api: TestClient, workspace: MakeWs, db: Database) -> None:
+    h = workspace("wk_a")
+    post(api, h, [*history(20, ramp), start()])
+    with ThreadPoolExecutor(16) as pool:
+        bodies = list(pool.map(lambda _: get(api, h), range(48)))
+    assert len({b["prediction_id"] for b in bodies}) == 48
+    assert len({b["remaining_seconds"]["p50"] for b in bodies}) == 1
 
 
 # --- snapshots ----------------------------------------------------------------------------------

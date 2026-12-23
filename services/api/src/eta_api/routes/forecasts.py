@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 from datetime import datetime
+from threading import Lock
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -17,6 +18,10 @@ from eta_api.models import Task
 router = APIRouter(prefix="/v1", tags=["forecasts"])
 SessionDep = Annotated[Session, Depends(get_session)]
 MAX_QUANTILES = 20
+#: Forecasts are CPU-bound, so threads gain nothing from overlapping. On SQLite they lose a lot:
+#: it hands over the interpreter lock on every row, and eight overlapping forecasts took about
+#: six times longer than eight in a row.
+_ONE_AT_A_TIME = Lock()
 
 
 def parse_quantiles(
@@ -59,7 +64,9 @@ def get_task_forecast(
     task = session.get(Task, (principal.workspace_id, task_id))
     if task is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"task {task_id!r} not found")
-    return TaskForecastOut.model_validate(forecast_task(session, task, quantiles, now, settings))
+    with _ONE_AT_A_TIME:
+        result = forecast_task(session, task, quantiles, now, settings)
+    return TaskForecastOut.model_validate(result)
 
 
 @router.get("/metrics/calibration", response_model=CalibrationOut)
