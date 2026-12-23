@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     auth_mode: Literal["local", "api_key"] = "api_key"
     local_workspace_id: str = "wk_local"
     max_request_bytes: int = 4 * 1024 * 1024
+    #: Most recent workspace tasks of one type considered as history for a forecast.
+    forecast_history_limit: int = 5000
+    #: An unfinished task silent for longer than this is only known to have lasted until its
+    #: last event, not until now.
+    stale_task_seconds: float = 86_400.0
     log_level: str = "INFO"
 
 

@@ -143,3 +143,81 @@ def test_run_reducer() -> None:
     random.Random(7).shuffle(raws)
     rs = reduce_run("run_01", events(*raws))
     assert rs.status == "failed" and rs.started_at is not None and rs.finished_at is not None
+
+
+# --- active, waiting and blocked time ----------------------------------------------------------
+
+
+def test_waiting_and_blocked_time_is_separate_from_active_time() -> None:
+    st = reduce_task(
+        "task_A",
+        "run_01",
+        events(
+            ev("task_started", at=0),
+            ev("task_waiting", at=10),
+            ev("task_started", at=40),
+            ev("task_blocked", at=45),
+            ev("task_started", at=145),
+            ev("task_completed", at=150),
+        ),
+    )
+    assert (st.active_seconds, st.waiting_seconds, st.blocked_seconds) == (20, 30, 100)
+    assert st.active_duration_seconds == 20
+    assert st.active_since is None
+
+
+def test_running_task_exposes_closed_and_open_active_time() -> None:
+    raws = [ev("task_started", at=0), ev("task_waiting", at=10), ev("task_started", at=40)]
+    st = reduce_task("task_A", "run_01", events(*raws))
+    assert st.active_seconds == 10 and st.active_since == st.last_event_at
+    waiting = reduce_task("task_A", "run_01", events(*raws[:2]))
+    assert waiting.active_seconds == 10 and waiting.active_since is None
+
+
+def test_each_attempt_is_timed_on_its_own() -> None:
+    st = reduce_task(
+        "task_A",
+        "run_01",
+        events(
+            ev("task_started", at=0),
+            ev("task_waiting", at=5),
+            ev("task_failed", at=100),
+            ev("task_retrying", at=101),
+            ev("task_started", at=110),
+            ev("task_completed", at=117),
+        ),
+    )
+    assert (st.attempt, st.active_seconds, st.waiting_seconds) == (2, 7, 0)
+
+
+def test_unobserved_resume_makes_active_time_unknown() -> None:
+    for resumed in ("task_progress", "task_completed"):
+        st = reduce_task(
+            "task_A",
+            "run_01",
+            events(ev("task_started", at=0), ev("task_waiting", at=5), ev(resumed, at=300)),
+        )
+        assert st.active_seconds is None and st.active_duration_seconds is None
+        assert any("active time unknown" in a for a in st.anomalies)
+
+
+def test_failure_while_waiting_keeps_the_observed_active_time() -> None:
+    st = reduce_task(
+        "task_A",
+        "run_01",
+        events(ev("task_started", at=0), ev("task_waiting", at=5), ev("task_failed", at=300)),
+    )
+    assert st.active_seconds == 5
+
+
+def test_start_features_ignore_values_first_reported_later() -> None:
+    st = reduce_task(
+        "task_A",
+        "run_01",
+        events(
+            ev("task_queued", at=0, attributes={"input_bytes": 900}),
+            ev("task_started", at=1, attributes={"input_tokens": 120, "output_tokens": 5}),
+            ev("task_completed", at=9, attributes={"input_bytes": 1, "complexity_bucket": "large"}),
+        ),
+    )
+    assert st.start_features == {"input_bytes": 900, "input_tokens": 120}

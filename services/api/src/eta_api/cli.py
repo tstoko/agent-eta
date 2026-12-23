@@ -13,6 +13,7 @@ from alembic.config import Config
 from eta_api.auth import LOOPBACK_HOSTS, create_api_key
 from eta_api.config import get_settings
 from eta_api.db import Database
+from eta_api.ingest import rebuild_task_timing
 from eta_api.models import Workspace
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
@@ -53,6 +54,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "migrate":
         migrate(settings.database_url, args.revision)
+        if args.revision == "head":
+            with Database(settings.database_url).sessionmaker() as session:
+                rebuilt = rebuild_task_timing(session)
+            if rebuilt:
+                print(f"re-derived timing of {rebuilt} stored task(s)", file=sys.stderr)
         return 0
     if args.cmd == "downgrade":
         command.downgrade(alembic_config(settings.database_url), args.revision)

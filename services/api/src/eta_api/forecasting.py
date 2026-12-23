@@ -1,0 +1,427 @@
+"""Turns stored workspace tasks into forecasts, immutable snapshots and calibration.
+
+Only the authenticated workspace's own ``tasks`` rows are read here. Imported public datasets
+live in ``dataset_records`` and never reach a live forecast.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
+from typing import Any, Final, Literal
+from uuid import uuid4
+
+from eta_evaluation import forecast_metrics
+from eta_predictor import (
+    Forecast,
+    History,
+    Observation,
+    PredictorConfig,
+    TaskContext,
+    forecast,
+)
+from eta_schemas import TERMINAL_STATUSES
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from eta_api.config import Settings
+from eta_api.models import Prediction, Task
+
+#: Always computed and stored, whatever the caller asks for, so calibration can score them.
+STORED_QUANTILES: Final = (0.1, 0.2, 0.5, 0.8, 0.9)
+HISTORY_SCOPE: Final = "workspace"
+CONFIG: Final = PredictorConfig()
+
+#: Evidence needed before a forecast is labelled better than "limited history".
+_MEDIUM_MIN_SCORED = 30
+_MEDIUM_MIN_N_EFF = 20.0
+_MEDIUM_P80_COVERAGE = (0.7, 0.9)
+_SPECIFIC_LEVELS = frozenset({"exact_model", "provider_task"})
+#: Most recent forecasts read for calibration.
+CALIBRATION_LIMIT = 20_000
+#: Recent forecasts consulted for the confidence label of a new one.
+_CONFIDENCE_LIMIT = 500
+
+_TERMINAL = frozenset(s.value for s in TERMINAL_STATUSES)
+Selection = Literal["first", "last", "all"]
+
+
+def quantile_name(q: float) -> str:
+    return f"p{100 * q:g}"
+
+
+# --- tasks -> predictor inputs -------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Timing:
+    """Time spent in the current attempt as of the forecast."""
+
+    active: float | None
+    waiting: float
+    blocked: float
+    clock_ahead: bool = False
+
+
+def timing_at(task: Task, now: datetime) -> Timing:
+    active, waiting, blocked = (
+        task.active_seconds,
+        task.waiting_seconds or 0.0,
+        task.blocked_seconds or 0.0,
+    )
+    since = task.active_since or task.idle_since
+    open_seconds = 0.0 if since is None else (now - since).total_seconds()
+    ahead, open_seconds = open_seconds < 0, max(open_seconds, 0.0)
+    if task.active_since is not None and active is not None:
+        active += open_seconds
+    elif task.idle_since is not None and task.status == "waiting":
+        waiting += open_seconds
+    elif task.idle_since is not None:
+        blocked += open_seconds
+    return Timing(active, waiting, blocked, ahead)
+
+
+def _describe(task: Task) -> dict[str, Any]:
+    """Predictor features of a task; only values known when its attempt started."""
+    features = dict(task.start_features or {})
+    tool = features.pop("tool_name", None)
+    category = task.task_category
+    categorical = {"attempt": "first" if task.attempt == 1 else "retry"}
+    if task.task_type == "tool_call" and category is None:
+        category = tool  # the tool is the kind of work a tool call does
+    elif tool is not None:
+        categorical["tool_name"] = tool
+    if task.source_name is not None:
+        categorical["source_name"] = task.source_name
+    if (bucket := features.pop("complexity_bucket", None)) is not None:
+        categorical["complexity_bucket"] = bucket
+    return {
+        "stratum": task.source_type,
+        "task_category": category,
+        "provider": task.provider,
+        "model_id": task.model_id,
+        "numeric": features,
+        "categorical": categorical,
+    }
+
+
+def _observation(task: Task, now: datetime, stale_after: float) -> Observation | None:
+    """A task as history. Everything except a verified completion is right-censored."""
+    if task.task_type is None or task.started_at is None:
+        return None
+    if task.status in _TERMINAL:
+        seconds, known_at = task.active_seconds, task.finished_at
+    else:
+        last = task.last_event_at or task.started_at
+        silent = (now - last).total_seconds() > stale_after
+        seconds, known_at = timing_at(task, last if silent else now).active, now
+    if seconds is None or known_at is None:
+        return None
+    return Observation(
+        observation_id=task.task_id,
+        target_type=task.task_type,
+        duration_seconds=seconds,
+        completed=task.status == "completed",
+        available_at=known_at,
+        **_describe(task),
+    )
+
+
+def load_history(session: Session, task: Task, now: datetime, settings: Settings) -> History:
+    """Most recent tasks of the same workspace and target type."""
+    if task.task_type is None:
+        return History([])
+    rows = session.scalars(
+        select(Task)
+        .where(
+            Task.workspace_id == task.workspace_id,
+            Task.task_type == task.task_type,
+            Task.started_at.is_not(None),
+        )
+        .order_by(Task.last_event_at.desc(), Task.task_id)
+        .limit(settings.forecast_history_limit)
+    )
+    found = (_observation(t, now, settings.stale_task_seconds) for t in rows)
+    return History(o for o in found if o is not None)
+
+
+# --- forecast ------------------------------------------------------------------------------------
+
+
+def _finish_at(now: datetime, seconds: float | None) -> datetime | None:
+    if seconds is None:
+        return None
+    try:
+        return now + timedelta(seconds=seconds)
+    except OverflowError:
+        return None
+
+
+def _confidence(session: Session, task: Task, f: Forecast) -> tuple[str, str]:
+    if f.distribution is None:
+        return "none", "no forecast: " + (f.detail or "unknown").replace("_", " ")
+    size = (
+        f"{f.n_completed} comparable completed tasks "
+        f"(effective sample size {f.effective_sample_size:.1f}, cohort {f.cohort_level})"
+    )
+    rows, _ = _read_predictions(
+        session, task.workspace_id, task.task_type, task.source_type, _CONFIDENCE_LIMIT
+    )
+    pairs, _ = _score(rows, "first")
+    metrics = forecast_metrics((actual, _quantiles(p)) for p, actual in pairs)
+    p80 = metrics["quantiles"].get("p80") if metrics else None
+    if p80 is None or p80["n"] < _MEDIUM_MIN_SCORED:
+        return "limited_history", f"broad uncertainty; {size}; accuracy not yet measured here"
+    measured = f"P80 held for {p80['coverage']:.0%} of {p80['n']} finished forecasts"
+    low, high = _MEDIUM_P80_COVERAGE
+    if (
+        low <= p80["coverage"] <= high
+        and f.effective_sample_size >= _MEDIUM_MIN_N_EFF
+        and f.cohort_level in _SPECIFIC_LEVELS
+    ):
+        return "medium", f"{size}; {measured}"
+    return "limited_history", f"broad uncertainty; {size}; {measured}"
+
+
+def forecast_task(
+    session: Session, task: Task, quantiles: Sequence[float], now: datetime, settings: Settings
+) -> dict[str, Any]:
+    """Forecast one task and store the snapshot. Returns the response fields."""
+    timing = timing_at(task, now)
+    names = [quantile_name(q) for q in quantiles]
+    empty: dict[str, float | None] = dict.fromkeys(names)
+    out: dict[str, Any] = {
+        "target_id": task.task_id,
+        "target_type": task.task_type,
+        "as_of": now,
+        "status": task.status,
+        "attempt": task.attempt,
+        "predicted_start_at": empty,
+        "elapsed_active_seconds": timing.active,
+        "waiting_seconds": timing.waiting,
+        "blocked_seconds": timing.blocked,
+        "actual_finished_at": task.finished_at if task.status in _TERMINAL else None,
+        "source_type": task.source_type,
+        "history_scope": HISTORY_SCOPE,
+    }
+    if task.status in _TERMINAL:
+        finished = Forecast(None, None, None, None, (), 0.0, 0, 0)
+        return out | {
+            "predicted_finish_at": empty,
+            "remaining_seconds": empty,
+            "active_remaining_seconds": empty,
+            "reason": "finished",
+            "reason_detail": f"task_{task.status}",
+            "method": finished.method,
+            "predictor_version": finished.predictor_version,
+            "effective_sample_size": 0.0,
+            "cohort": _cohort(finished),
+            "confidence_label": "none",
+            "confidence_reason": f"task already {task.status}",
+            "assumptions": [],
+            "prediction_id": None,
+        }
+
+    not_started = task.started_at is None and task.status != "running"
+    description = _describe(task)
+    context = TaskContext(
+        target_type=task.task_type,
+        as_of=now,
+        elapsed_active_seconds=0.0 if not_started else timing.active,
+        exclude_id=task.task_id,
+        **description,
+    )
+    f = forecast(context, load_history(session, task, now, settings), CONFIG)
+    wanted = sorted({*STORED_QUANTILES, *quantiles})
+    active = {quantile_name(q): v for q, v in f.remaining(wanted).items()}
+
+    reason: str | None = f.reason
+    detail = f.detail
+    assumptions = ["time to completion if this attempt completes successfully"]
+    if f.distribution is not None and task.status != "running":
+        reason, detail = "unknown", _not_running(task.status, not_started)
+        assumptions.append("active time only; when execution (re)starts is not predicted")
+    elif f.distribution is not None:
+        assumptions.append("no further waiting or blocked time")
+    if timing.clock_ahead:
+        assumptions.append("the client clock is ahead of the server; elapsed time counted as zero")
+    remaining = active if reason is None else dict.fromkeys(active)
+    label, why = _confidence(session, task, f)
+
+    snapshot = Prediction(
+        prediction_id=str(uuid4()),
+        workspace_id=task.workspace_id,
+        task_id=task.task_id,
+        attempt=task.attempt,
+        generated_at=now,
+        target_type=task.task_type,
+        status=task.status,
+        source_type=task.source_type,
+        task_category=description["task_category"],
+        provider=task.provider,
+        model_id=task.model_id,
+        elapsed_active_seconds=context.elapsed_active_seconds,
+        waiting_seconds=timing.waiting,
+        blocked_seconds=timing.blocked,
+        remaining_seconds=remaining,
+        active_remaining_seconds=active,
+        reason=reason,
+        reason_detail=detail,
+        confidence_label=label,
+        effective_sample_size=f.effective_sample_size,
+        cohort=_cohort(f),
+        features={"numeric": description["numeric"], "categorical": description["categorical"]},
+        config=asdict(CONFIG),
+        history_scope=HISTORY_SCOPE,
+        method=f.method,
+        predictor_version=f.predictor_version,
+    )
+    session.add(snapshot)
+    session.commit()
+    return out | {
+        "predicted_finish_at": {n: _finish_at(now, remaining[n]) for n in names},
+        "remaining_seconds": {n: remaining[n] for n in names},
+        "active_remaining_seconds": {n: active[n] for n in names},
+        "reason": reason,
+        "reason_detail": detail,
+        "method": f.method,
+        "predictor_version": f.predictor_version,
+        "effective_sample_size": f.effective_sample_size,
+        "cohort": snapshot.cohort,
+        "confidence_label": label,
+        "confidence_reason": why,
+        "assumptions": [*assumptions, *f.notes],
+        "prediction_id": snapshot.prediction_id,
+    }
+
+
+def _not_running(status: str, not_started: bool) -> str:
+    if not_started:
+        return "start_time_unknown"
+    return "blocked_time_unknown" if status == "blocked" else "waiting_time_unknown"
+
+
+def _cohort(f: Forecast) -> dict[str, Any]:
+    return {
+        "level": f.cohort_level,
+        "n_completed": f.n_completed,
+        "n_censored": f.n_censored,
+        "levels": [asdict(e) for e in f.levels],
+        "nearest_models": list(f.nearest_models),
+    }
+
+
+# --- calibration ---------------------------------------------------------------------------------
+
+_Row = tuple[Prediction, Task]
+_SEGMENTS = ("source_type", "task_category", "provider", "model_id")
+
+
+def _quantiles(p: Prediction) -> dict[float, float | None]:
+    return {q: p.remaining_seconds.get(quantile_name(q)) for q in STORED_QUANTILES}
+
+
+def _read_predictions(
+    session: Session,
+    workspace_id: str,
+    target_type: str | None,
+    source_type: str | None,
+    limit: int = CALIBRATION_LIMIT,
+) -> tuple[list[_Row], bool]:
+    """Stored forecasts joined with the task's current state, oldest first."""
+    query = (
+        select(Prediction, Task)
+        .join(
+            Task,
+            (Task.workspace_id == Prediction.workspace_id) & (Task.task_id == Prediction.task_id),
+        )
+        .where(Prediction.workspace_id == workspace_id)
+        .order_by(Prediction.generated_at.desc(), Prediction.prediction_id)
+        .limit(limit + 1)
+    )
+    if target_type is not None:
+        query = query.where(Prediction.target_type == target_type)
+    if source_type is not None:
+        query = query.where(Prediction.source_type == source_type)
+    rows = [(p, t) for p, t in session.execute(query)]
+    return rows[:limit][::-1], len(rows) > limit
+
+
+def _score(
+    rows: Iterable[_Row], selection: Selection
+) -> tuple[list[tuple[Prediction, float]], dict[str, int]]:
+    """Forecasts with an estimate, paired with the realised remaining seconds."""
+    chosen: dict[Any, _Row] = {}
+    for i, (p, t) in enumerate(rows):
+        if p.remaining_seconds.get("p50") is None:
+            continue
+        key = i if selection == "all" else (p.task_id, p.attempt)
+        if selection == "first" and key in chosen:
+            continue
+        chosen[key] = (p, t)
+    excluded = dict.fromkeys(
+        ("still_open", "not_successful", "superseded_by_retry", "generated_after_finish"), 0
+    )
+    pairs = []
+    for p, t in chosen.values():
+        if t.attempt != p.attempt:
+            excluded["superseded_by_retry"] += 1
+        elif t.status not in _TERMINAL or t.finished_at is None:
+            excluded["still_open"] += 1
+        elif t.status != "completed":
+            excluded["not_successful"] += 1
+        elif t.finished_at <= p.generated_at:
+            excluded["generated_after_finish"] += 1
+        else:
+            pairs.append((p, (t.finished_at - p.generated_at).total_seconds()))
+    return pairs, excluded
+
+
+def calibration(
+    session: Session,
+    workspace_id: str,
+    *,
+    target_type: str | None,
+    source_type: str | None,
+    selection: Selection,
+) -> dict[str, Any]:
+    rows, truncated = _read_predictions(session, workspace_id, target_type, source_type)
+    by_target: dict[str, list[_Row]] = defaultdict(list)
+    for p, t in rows:
+        by_target[p.target_type or "unknown"].append((p, t))
+    result = {}
+    for name, group in sorted(by_target.items()):
+        pairs, excluded = _score(group, selection)
+        segments: dict[str, dict[str, Any]] = {}
+        for dimension in _SEGMENTS:
+            split: dict[str, list[tuple[Prediction, float]]] = defaultdict(list)
+            for p, actual in pairs:
+                split[getattr(p, dimension) or "unknown"].append((p, actual))
+            segments[dimension] = {
+                value: forecast_metrics((a, _quantiles(p)) for p, a in part)
+                for value, part in sorted(split.items())
+            }
+        without = sum(p.remaining_seconds.get("p50") is None for p, _ in group)
+        result[name] = {
+            "n_forecasts": len(group),
+            "abstention_rate": without / len(group),
+            "n_scored": len(pairs),
+            "excluded": excluded,
+            "metrics": forecast_metrics((a, _quantiles(p)) for p, a in pairs),
+            "segments": segments,
+        }
+    return {
+        "workspace_id": workspace_id,
+        "selection": selection,
+        "truncated": truncated,
+        "definitions": {
+            "actual": "wall-clock seconds from the forecast to the observed completion",
+            "scored": "forecasts with an estimate whose attempt completed successfully after "
+            "the forecast; failed or retried attempts have no successful duration to compare",
+            "selection": "first = earliest estimate per task attempt, last = latest, all = every "
+            "stored estimate (repeatedly polled tasks weigh more)",
+        },
+        "target_types": result,
+    }

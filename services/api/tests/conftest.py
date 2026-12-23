@@ -18,12 +18,13 @@ from eta_api.auth import create_api_key
 from eta_api.cli import alembic_config, migrate
 from eta_api.config import Settings
 from eta_api.db import Database
+from eta_api.deps import get_now
 from eta_api.main import create_app
 from eta_api.models import Workspace
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-TABLES = ["task_dependencies", "tasks", "runs", "events", "api_keys", "workspaces"]
+TABLES = ["predictions", "task_dependencies", "tasks", "runs", "events", "api_keys", "workspaces"]
 T0 = datetime(2026, 11, 16, 14, 0, tzinfo=UTC)
 
 
@@ -47,9 +48,14 @@ def db(database_url: str) -> Iterator[Database]:
     database.engine.dispose()
 
 
-def make_client(db: Database, auth_mode: str = "api_key", host: str = "127.0.0.1") -> TestClient:
+def make_client(
+    db: Database, auth_mode: str = "api_key", host: str = "127.0.0.1", now: datetime | None = None
+) -> TestClient:
     settings = Settings(database_url=db.url, auth_mode=auth_mode)  # type: ignore[arg-type]
-    return TestClient(create_app(settings, db), client=(host, 50000))
+    app = create_app(settings, db)
+    if now is not None:
+        app.dependency_overrides[get_now] = lambda: now
+    return TestClient(app, client=(host, 50000))
 
 
 @pytest.fixture

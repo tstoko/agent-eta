@@ -13,7 +13,7 @@ from eta_api import __version__
 from eta_api.config import Settings, get_settings
 from eta_api.db import Database
 from eta_api.models import Workspace
-from eta_api.routes import events, health, reads
+from eta_api.routes import events, forecasts, health, reads
 
 log = logging.getLogger("eta_api")
 
@@ -40,8 +40,9 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
     app = FastAPI(
         title="Universal AI ETA API",
         version=__version__,
-        description="Canonical event ingestion and run/task history (M1). "
-        "Forecast endpoints arrive in M2; this service never fabricates ETAs.",
+        description="Canonical event ingestion, run/task history and task forecasts from the "
+        "workspace's own completed tasks. Without enough comparable history a forecast is null "
+        "with a reason; this service never fabricates ETAs.",
         lifespan=lifespan,
     )
     app.state.settings = settings
@@ -62,4 +63,5 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
     app.include_router(health.router)
     app.include_router(events.router)
     app.include_router(reads.router)
+    app.include_router(forecasts.router)
     return app

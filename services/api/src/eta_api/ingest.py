@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from eta_api.db import utcnow
 from eta_api.models import Event, Run, Task, TaskDependency
-from eta_api.reducer import reduce_run, reduce_task
+from eta_api.reducer import TIMING_VERSION, reduce_run, reduce_task
 
 ItemStatus = Literal["accepted", "duplicate", "conflict"]
 
@@ -221,6 +221,27 @@ def ingest_events(
     return result
 
 
+def rebuild_task_timing(session: Session, chunk: int = 500) -> int:
+    """Re-derive tasks stored before timing columns existed. Returns the number rebuilt."""
+    done = 0
+    while True:
+        rows = session.execute(
+            select(Task.workspace_id, Task.task_id, Task.run_id)
+            .where(Task.timing_version.is_(None))
+            .order_by(Task.workspace_id, Task.task_id)
+            .limit(chunk)
+        ).all()
+        if not rows:
+            return done
+        by_workspace: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        for workspace_id, task_id, run_id in rows:
+            by_workspace[workspace_id].append((task_id, run_id))
+        for workspace_id, found in by_workspace.items():
+            _recompute(session, workspace_id, [t for t, _ in found], sorted({r for _, r in found}))
+        session.commit()
+        done += len(rows)
+
+
 def _load_events(
     session: Session, workspace_id: str, column: Any, keys: list[str]
 ) -> dict[str, list[CanonicalEvent]]:
@@ -269,8 +290,15 @@ def _recompute(
             "task_type",
             "task_category",
             "event_count",
+            "active_seconds",
+            "waiting_seconds",
+            "blocked_seconds",
+            "active_since",
+            "idle_since",
+            "start_features",
         ):
             setattr(row, name, getattr(st, name))
+        row.timing_version = TIMING_VERSION
         row.status = st.status.value
         row.anomalies = list(st.anomalies)
         row.updated_at = now

@@ -25,9 +25,7 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 
 def _task_out(task: Task, upstream: list[str]) -> TaskOut:
-    duration = None
-    if task.started_at is not None and task.finished_at is not None:
-        duration = (task.finished_at - task.started_at).total_seconds()
+    duration = None if task.finished_at is None else task.active_seconds
     return TaskOut.model_validate(
         {
             **{c: getattr(task, c) for c in TaskOut.model_fields if hasattr(task, c)},

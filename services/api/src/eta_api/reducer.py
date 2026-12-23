@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any, Final
 
 from eta_schemas import (
     DEPENDENCY_EVENTS,
@@ -30,6 +31,13 @@ _STATUS_FOR_EVENT: dict[EventType, TaskStatus] = {
 _ACTIVITY_EVENTS = frozenset(
     {EventType.TASK_PROGRESS, EventType.TOOL_STARTED, EventType.TOOL_FINISHED}
 )
+_IDLE = frozenset({TaskStatus.WAITING, TaskStatus.BLOCKED})
+#: Events whose attributes describe what was known when an attempt started.
+_START_EVENTS = frozenset({EventType.TASK_QUEUED, EventType.TASK_RETRYING, EventType.TASK_STARTED})
+#: Attributes usable as forecast features. Anything first reported later is ignored.
+_START_FEATURES = ("input_tokens", "input_bytes", "tool_name", "complexity_bucket")
+#: Bump when active/waiting time or start features are derived differently.
+TIMING_VERSION: Final = 1
 _NOT_YET_RUNNING = frozenset({TaskStatus.UNKNOWN, TaskStatus.PENDING, TaskStatus.RETRYING})
 
 
@@ -55,15 +63,33 @@ class TaskState:
     task_type: str | None = None
     task_category: str | None = None
     event_count: int = 0
+    #: Closed running intervals of the current attempt; ``None`` if it has not (observably)
+    #: started or a resume was not observed, so that active time is unknown.
+    active_seconds: float | None = None
+    waiting_seconds: float = 0.0
+    blocked_seconds: float = 0.0
+    #: Start of the interval that is still open: running, or waiting/blocked.
+    active_since: datetime | None = None
+    idle_since: datetime | None = None
+    start_features: dict[str, Any] = field(default_factory=dict)
     upstream_task_ids: set[str] = field(default_factory=set)
     anomalies: list[str] = field(default_factory=list)
 
     @property
     def active_duration_seconds(self) -> float | None:
-        """Duration of the current attempt, only when both endpoints were observed."""
-        if self.started_at is None or self.finished_at is None:
-            return None
-        return (self.finished_at - self.started_at).total_seconds()
+        """Active time of the finished attempt, excluding observed waiting and blocked time."""
+        return None if self.finished_at is None else self.active_seconds
+
+    def close_interval(self, at: datetime) -> None:
+        if self.active_since is not None and self.active_seconds is not None:
+            self.active_seconds += (at - self.active_since).total_seconds()
+        if self.idle_since is not None:
+            idle = (at - self.idle_since).total_seconds()
+            if self.status is TaskStatus.WAITING:
+                self.waiting_seconds += idle
+            else:
+                self.blocked_seconds += idle
+        self.active_since = self.idle_since = None
 
 
 def sort_events(events: Iterable[CanonicalEvent]) -> list[CanonicalEvent]:
@@ -91,6 +117,7 @@ def _take_metadata(state: TaskState, ev: CanonicalEvent) -> None:
 
 def reduce_task(task_id: str, run_id: str, events: Iterable[CanonicalEvent]) -> TaskState:
     state = TaskState(task_id=task_id, run_id=run_id)
+    unobserved_resume: str | None = None
     for ev in sort_events(events):
         state.event_count += 1
         state.last_event_at = ev.occurred_at
@@ -130,9 +157,18 @@ def reduce_task(task_id: str, run_id: str, events: Iterable[CanonicalEvent]) -> 
                 state.attempt += 1
             state.started_at = None
             state.finished_at = None
-            if et is EventType.TASK_RETRYING:
-                state.status = TaskStatus.RETRYING
-                continue
+            state.active_seconds = state.active_since = state.idle_since = None
+            state.waiting_seconds = state.blocked_seconds = 0.0
+            unobserved_resume = None
+
+        if et in _START_EVENTS and state.started_at is None:
+            for name in _START_FEATURES:
+                if (value := getattr(ev.attributes, name)) is not None:
+                    state.start_features[name] = value
+
+        if et is EventType.TASK_RETRYING:
+            state.status = TaskStatus.RETRYING
+            continue
 
         if et is EventType.TASK_QUEUED:
             state.queued_at = state.queued_at or ev.occurred_at
@@ -144,17 +180,33 @@ def reduce_task(task_id: str, run_id: str, events: Iterable[CanonicalEvent]) -> 
             # Activity implies the task is running, but we do not invent a start time.
             if state.status in _NOT_YET_RUNNING:
                 state.status = TaskStatus.RUNNING
+            elif state.status in _IDLE and state.started_at is not None:
+                unobserved_resume = unobserved_resume or ev.event_id
             continue
 
         new_status = _STATUS_FOR_EVENT[et]
+        if et is EventType.TASK_COMPLETED and state.status in _IDLE and state.started_at:
+            unobserved_resume = unobserved_resume or ev.event_id
+        if new_status is not state.status:
+            state.close_interval(ev.occurred_at)
+            if new_status in _IDLE:
+                state.idle_since = ev.occurred_at
         if et is EventType.TASK_STARTED:
             if state.started_at is None:
                 state.started_at = ev.occurred_at
+                state.active_seconds = 0.0
+            state.active_since = state.active_since or ev.occurred_at
             if state.first_started_at is None:
                 state.first_started_at = ev.occurred_at
         if new_status in TERMINAL_STATUSES:
             state.finished_at = ev.occurred_at
         state.status = new_status
+    if unobserved_resume is not None:
+        state.active_seconds = state.active_since = None
+        state.anomalies.append(
+            f"active time unknown: {unobserved_resume} shows activity after waiting/blocked "
+            "without a task_started event marking the resume"
+        )
     return state
 
 

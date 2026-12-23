@@ -105,6 +105,7 @@ class Task(Base):
         ),
         Index("ix_tasks_ws_run", "workspace_id", "run_id"),
         Index("ix_tasks_ws_workflow", "workspace_id", "workflow_id"),
+        Index("ix_tasks_ws_type_last", "workspace_id", "task_type", "last_event_at"),
     )
 
     workspace_id: Mapped[str] = mapped_column(
@@ -130,6 +131,15 @@ class Task(Base):
     task_category: Mapped[str | None] = mapped_column(String(100), nullable=True)
     event_count: Mapped[int] = mapped_column(Integer, default=0)
     anomalies: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    #: Derived by the reducer for the current attempt (see ``TaskState``).
+    active_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    waiting_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    blocked_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    active_since: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    idle_since: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    start_features: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    #: ``None`` for rows written before timing was derived; ``eta-api migrate`` rebuilds them.
+    timing_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
@@ -152,6 +162,51 @@ class TaskDependency(Base):
     downstream_task_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     upstream_task_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     run_id: Mapped[str] = mapped_column(String(128))
+
+
+class Prediction(Base):
+    """Immutable forecast snapshot; database triggers reject updates.
+
+    The realised outcome is not copied here. It is joined from ``tasks`` on
+    ``(workspace_id, task_id)`` and only counts when ``attempt`` still matches.
+    """
+
+    __tablename__ = "predictions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "task_id"], ["tasks.workspace_id", "tasks.task_id"], ondelete="CASCADE"
+        ),
+        Index("ix_predictions_ws_task", "workspace_id", "task_id", "attempt"),
+        Index("ix_predictions_ws_type_time", "workspace_id", "target_type", "generated_at"),
+    )
+
+    prediction_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    task_id: Mapped[str] = mapped_column(String(128))
+    attempt: Mapped[int] = mapped_column(Integer)
+    generated_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    target_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    status: Mapped[str] = mapped_column(String(16))
+    source_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    task_category: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    provider: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    model_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    elapsed_active_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    waiting_seconds: Mapped[float] = mapped_column(Float)
+    blocked_seconds: Mapped[float] = mapped_column(Float)
+    #: ``pNN`` -> seconds until finish, or null. Always includes p10, p20, p50, p80 and p90.
+    remaining_seconds: Mapped[dict[str, float | None]] = mapped_column(JSONType)
+    active_remaining_seconds: Mapped[dict[str, float | None]] = mapped_column(JSONType)
+    reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    reason_detail: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    confidence_label: Mapped[str] = mapped_column(String(32))
+    effective_sample_size: Mapped[float] = mapped_column(Float)
+    cohort: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    features: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    config: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    history_scope: Mapped[str] = mapped_column(String(32))
+    method: Mapped[str] = mapped_column(String(64))
+    predictor_version: Mapped[str] = mapped_column(String(32))
 
 
 # --- M1.5: public trace sourcing, provenance and evaluation ---------------------------------
