@@ -23,6 +23,7 @@ from eta_data_pipeline.cache import DEFAULT_CACHE, fetch
 from eta_data_pipeline.evaluation_runs import run_evaluation, write_report
 from eta_data_pipeline.fixtures import make_fixture
 from eta_data_pipeline.importer import fixture_input, pinned_input, run_import, sync_all
+from eta_data_pipeline.predictor_runs import run_predictor_evaluation, write_predictor_report
 from eta_data_pipeline.snapshots import create_snapshot
 
 FIXTURES_ROOT = Path("tests/fixtures/sources")
@@ -72,12 +73,28 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--target-type", required=True)
     s.add_argument("--source", action="append")
     s.add_argument("--time-semantics", action="append")
+    s.add_argument(
+        "--include-censored",
+        action="store_true",
+        help="also keep failed/cancelled/unknown rows as censored history (never as labels)",
+    )
 
     e = sub.add_parser("evaluate", help="time-separated baseline evaluation of a snapshot")
     e.add_argument("snapshot_id")
     e.add_argument("--train-fraction", type=float, default=0.7)
     e.add_argument("--min-n", type=int, default=30)
     e.add_argument("--out", type=Path)
+
+    ep = sub.add_parser(
+        "evaluate-predictor", help="compare eta_predictor with the baselines on the same split"
+    )
+    ep.add_argument("snapshot_id")
+    ep.add_argument("--train-fraction", type=float, default=0.7)
+    ep.add_argument("--min-n", type=int, default=30)
+    ep.add_argument(
+        "--max-test-rows", type=int, default=5000, help="outcome-independent subsample per source"
+    )
+    ep.add_argument("--out", type=Path)
 
     a = sub.add_parser("attribution", help="write the rights/attribution manifest")
     a.add_argument("--fixtures", type=Path, default=FIXTURES_ROOT)
@@ -178,6 +195,7 @@ def main(argv: list[str] | None = None) -> int:
                     target_type=args.target_type,
                     sources=args.source,
                     time_semantics=args.time_semantics,
+                    include_censored=args.include_censored,
                 )
                 _print(
                     {
@@ -194,6 +212,20 @@ def main(argv: list[str] | None = None) -> int:
                 assert snap_row is not None
                 if args.out:
                     print(write_report(run, snap_row, args.out))
+                else:
+                    _print(run.results)
+            elif args.cmd == "evaluate-predictor":
+                run = run_predictor_evaluation(
+                    session,
+                    args.snapshot_id,
+                    train_fraction=args.train_fraction,
+                    min_n=args.min_n,
+                    max_test_rows=args.max_test_rows,
+                )
+                snap_row = session.get(TrainingSnapshot, args.snapshot_id)
+                assert snap_row is not None
+                if args.out:
+                    print(write_predictor_report(run, snap_row, args.out))
                 else:
                     _print(run.results)
         return 0

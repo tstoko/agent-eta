@@ -13,6 +13,10 @@ from eta_evaluation import EVALUATOR_VERSION, EvalRow, evaluate
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+#: Start-time features offered to the predictor, fixed before any evaluation was run.
+NUMERIC_FEATURES = ("input_tokens", "newly_append_tokens", "input_chars", "n_messages")
+CATEGORICAL_FEATURES = ("first_input_event_type", "step_trigger")
+
 
 def load_rows(session: Session, snapshot_id: str) -> list[EvalRow]:
     stmt = (
@@ -25,13 +29,36 @@ def load_rows(session: Session, snapshot_id: str) -> list[EvalRow]:
             DatasetRecord.model_id,
             DatasetRecord.harness,
             DatasetRecord.features,
+            DatasetRecord.target_type,
+            DatasetRecord.provider,
+            DatasetRecord.task_category,
+            DatasetRecord.outcome,
         )
         .join(TrainingSnapshotRecord, TrainingSnapshotRecord.record_id == DatasetRecord.record_id)
         .where(TrainingSnapshotRecord.snapshot_id == snapshot_id)
     )
     rows = []
-    for rid, src, group, ref, dur, model, harness, feats in session.execute(stmt):
-        tokens = (feats or {}).get("input_tokens")
+    for (
+        rid,
+        src,
+        group,
+        ref,
+        dur,
+        model,
+        harness,
+        features,
+        target,
+        provider,
+        category,
+        outcome,
+    ) in session.execute(stmt):
+        feats = features or {}
+        tokens = feats.get("input_tokens")
+        if target == "tool_call" and category is None:
+            category = feats.get("tool_name")  # same rule as live tool-call forecasts
+        categorical = {k: str(feats[k]) for k in CATEGORICAL_FEATURES if feats.get(k) is not None}
+        if harness is not None:
+            categorical["harness"] = harness
         rows.append(
             EvalRow(
                 record_id=rid,
@@ -42,6 +69,16 @@ def load_rows(session: Session, snapshot_id: str) -> list[EvalRow]:
                 model_id=model,
                 harness=harness,
                 input_tokens=float(tokens) if isinstance(tokens, int | float) else None,
+                completed=outcome == "success",
+                target_type=target,
+                provider=provider,
+                task_category=category,
+                numeric={
+                    k: float(v)
+                    for k in NUMERIC_FEATURES
+                    if isinstance(v := feats.get(k), int | float) and v >= 0
+                },
+                categorical=categorical,
             )
         )
     rows.sort(key=lambda r: (r.reference_time, r.record_id))
@@ -61,7 +98,8 @@ def run_evaluation(
     existing = session.get(EvaluationRun, run_id)
     if existing is not None:
         return existing
-    results = evaluate(load_rows(session, snapshot_id), train_fraction, min_n)
+    rows = [r for r in load_rows(session, snapshot_id) if r.completed]
+    results = evaluate(rows, train_fraction, min_n)
     run = EvaluationRun(
         run_id=run_id,
         snapshot_id=snapshot_id,

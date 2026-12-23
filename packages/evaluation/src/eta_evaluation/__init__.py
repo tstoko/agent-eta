@@ -27,6 +27,15 @@ class EvalRow:
     model_id: str | None
     harness: str | None
     input_tokens: float | None
+    #: False for failed, cancelled or unverified rows: history for survival estimates, never a
+    #: success duration and never scored.
+    completed: bool = True
+    target_type: str = "unknown"
+    provider: str | None = None
+    task_category: str | None = None
+    #: Known at start only.
+    numeric: Mapping[str, float] = field(default_factory=dict)
+    categorical: Mapping[str, str] = field(default_factory=dict)
 
 
 Quantiles = dict[float, float]
