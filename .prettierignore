@@ -10,3 +10,4 @@
 **/package-lock.json
 **/node_modules
 *.md
+apps/dashboard/src/api/types.ts
