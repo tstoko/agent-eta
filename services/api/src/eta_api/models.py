@@ -14,6 +14,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -35,6 +36,8 @@ class Workspace(Base):
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    #: Number of the last committed change in this workspace, see ``eta_api.changes``.
+    change_seq: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 class ApiKey(Base):
@@ -85,6 +88,7 @@ class Run(Base):
     __table_args__ = (
         Index("ix_runs_ws_last_event", "workspace_id", "last_event_at"),
         Index("ix_runs_ws_workflow", "workspace_id", "workflow_id"),
+        Index("ix_runs_ws_change", "workspace_id", "change_seq"),
     )
 
     workspace_id: Mapped[str] = mapped_column(
@@ -98,6 +102,8 @@ class Run(Base):
     last_event_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     event_count: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    #: The workspace's change number when this run last changed.
+    change_seq: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 class Task(Base):
@@ -109,6 +115,8 @@ class Task(Base):
         Index("ix_tasks_ws_run", "workspace_id", "run_id"),
         Index("ix_tasks_ws_workflow", "workspace_id", "workflow_id"),
         Index("ix_tasks_ws_type_last", "workspace_id", "task_type", "last_event_at"),
+        Index("ix_tasks_ws_last_event", "workspace_id", "last_event_at"),
+        Index("ix_tasks_ws_change", "workspace_id", "change_seq"),
     )
 
     workspace_id: Mapped[str] = mapped_column(
@@ -144,9 +152,13 @@ class Task(Base):
     #: Step of the workflow's declared graph this task carries out, and the pool it runs in.
     task_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     resource_pool: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: Set while the last thing reported is that the end could not be verified. Such a task stays
+    #: open, but nothing says that it is still running.
+    end_reason: Mapped[str | None] = mapped_column(String(100), nullable=True)
     #: ``None`` for rows written before timing was derived; ``eta-api migrate`` rebuilds them.
     timing_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    change_seq: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 class TaskDependency(Base):
@@ -186,6 +198,7 @@ class Prediction(Base):
             ["workspace_id", "task_id"], ["tasks.workspace_id", "tasks.task_id"], ondelete="CASCADE"
         ),
         Index("ix_predictions_ws_task", "workspace_id", "task_id", "attempt"),
+        Index("ix_predictions_ws_task_time", "workspace_id", "task_id", "generated_at"),
         Index("ix_predictions_ws_type_time", "workspace_id", "target_type", "generated_at"),
     )
 
@@ -212,7 +225,11 @@ class Prediction(Base):
     active_remaining_seconds: Mapped[dict[str, float | None]] = mapped_column(JSONType)
     reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
     reason_detail: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    #: Tasks that quantiles are null because of, in a workflow-based forecast.
+    limited_by: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONType, nullable=True)
     confidence_label: Mapped[str] = mapped_column(String(32))
+    confidence_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    assumptions: Mapped[list[str] | None] = mapped_column(JSONType, nullable=True)
     effective_sample_size: Mapped[float] = mapped_column(Float)
     cohort: Mapped[dict[str, Any]] = mapped_column(JSONType)
     features: Mapped[dict[str, Any]] = mapped_column(JSONType)
@@ -220,6 +237,8 @@ class Prediction(Base):
     history_scope: Mapped[str] = mapped_column(String(32))
     method: Mapped[str] = mapped_column(String(64))
     predictor_version: Mapped[str] = mapped_column(String(32))
+    #: Change number of the run (and its workflow) this was computed from.
+    state_seq: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
 # --- M3: workflows ----------------------------------------------------------------------------
@@ -239,6 +258,7 @@ class Workflow(Base):
     revision: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    change_seq: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 class WorkflowGraphRow(Base):
@@ -287,10 +307,12 @@ class WorkflowForecast(Base):
     reason_detail: Mapped[str | None] = mapped_column(String(80), nullable=True)
     #: What the forecast was computed from, per task; compared to explain the next change.
     inputs: Mapped[dict[str, Any]] = mapped_column(JSONType)
-    #: The complete response, including every task.
+    #: The complete response, including every task and every stored quantile.
     result: Mapped[dict[str, Any]] = mapped_column(JSONType)
     simulator_version: Mapped[str] = mapped_column(String(32))
     predictor_version: Mapped[str] = mapped_column(String(32))
+    #: Change number of the run and its workflow this was computed from.
+    state_seq: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
 # --- M1.5: public trace sourcing, provenance and evaluation ---------------------------------

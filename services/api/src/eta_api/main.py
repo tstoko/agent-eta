@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+import signal
+import threading
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
+from types import FrameType
+from typing import Any
 
-from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI
 
 from eta_api import __version__
+from eta_api.changes import ChangeFeed
 from eta_api.config import Settings, get_settings
 from eta_api.db import Database
 from eta_api.models import Workspace
-from eta_api.routes import events, forecasts, health, reads, workflows
+from eta_api.routes import events, forecasts, health, reads, stream, workflows
+from eta_api.web import HttpGuard, mount_dashboard
 
 log = logging.getLogger("eta_api")
 
@@ -25,16 +31,48 @@ def ensure_local_workspace(db: Database, workspace_id: str) -> None:
             s.commit()
 
 
+@contextmanager
+def on_stop_signal(action: Callable[[], None]) -> Iterator[None]:
+    """Run ``action`` on the event loop as soon as the process is asked to stop.
+
+    A server first waits for its open responses and only then runs the shutdown code of the
+    application, so streams have to be ended before that. Handlers that were there still run.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        yield  # signals only reach the main thread
+        return
+    loop = asyncio.get_running_loop()
+    before: dict[signal.Signals, Any] = {}
+
+    def handle(number: int, frame: FrameType | None) -> None:
+        loop.call_soon_threadsafe(action)
+        previous = before[signal.Signals(number)]
+        if callable(previous):
+            previous(number, frame)
+
+    for name in (signal.SIGINT, signal.SIGTERM):
+        if callable(signal.getsignal(name)):  # nobody handles it: leave the default effect
+            before[name] = signal.signal(name, handle)
+    try:
+        yield
+    finally:
+        for name, previous in before.items():
+            signal.signal(name, previous)
+
+
 def create_app(settings: Settings | None = None, db: Database | None = None) -> FastAPI:
     settings = settings or get_settings()
     db = db or Database(settings.database_url)
+    feed = ChangeFeed(db, settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if settings.auth_mode == "local":
             log.warning("ETA_AUTH_MODE=local: unauthenticated, loopback-only development mode")
             ensure_local_workspace(db, settings.local_workspace_id)
-        yield
+        with on_stop_signal(feed.close):
+            yield
+        await feed.aclose()
         db.engine.dispose()
 
     app = FastAPI(
@@ -48,21 +86,13 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
     app.state.settings = settings
     app.state.db = db
 
-    @app.middleware("http")
-    async def limit_body_size(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        length = request.headers.get("content-length")
-        if length is not None and length.isdigit() and int(length) > settings.max_request_bytes:
-            return JSONResponse(
-                status_code=413,
-                content={"detail": f"request body exceeds {settings.max_request_bytes} bytes"},
-            )
-        return await call_next(request)
-
+    app.state.feed = feed
+    app.add_middleware(HttpGuard, max_request_bytes=settings.max_request_bytes)
     app.include_router(health.router)
     app.include_router(events.router)
     app.include_router(reads.router)
     app.include_router(forecasts.router)
     app.include_router(workflows.router)
+    app.include_router(stream.router)
+    mount_dashboard(app, settings.dashboard_dir)
     return app

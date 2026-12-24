@@ -23,6 +23,8 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 class Principal:
     workspace_id: str
     auth_mode: str
+    #: Which key was used, so that a long-lived response can notice that it was revoked.
+    key_id: int | None = None
 
 
 def hash_key(raw: str) -> str:
@@ -55,6 +57,13 @@ def get_principal(
                 status.HTTP_403_FORBIDDEN,
                 "local auth mode only accepts loopback clients; configure ETA_AUTH_MODE=api_key",
             )
+        # A web page whose name was made to resolve to this computer arrives from a loopback
+        # address too, but it cannot choose its Host header.
+        if request.url.hostname not in LOOPBACK_HOSTS:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "local auth mode only answers at localhost or a loopback address",
+            )
         return Principal(workspace_id=settings.local_workspace_id, auth_mode="local")
 
     header = request.headers.get("authorization", "")
@@ -72,11 +81,11 @@ def get_principal(
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, "invalid API key", headers={"WWW-Authenticate": "Bearer"}
         )
-    workspace_id = key.workspace_id
+    workspace_id, key_id = key.workspace_id, key.id
     # Gives the connection back. The endpoint runs later, once a worker thread is free; holding a
     # connection until then deadlocks as soon as all threads are waiting for one.
     session.rollback()
-    return Principal(workspace_id=workspace_id, auth_mode="api_key")
+    return Principal(workspace_id=workspace_id, auth_mode="api_key", key_id=key_id)
 
 
 PrincipalDep = Annotated[Principal, Depends(get_principal)]

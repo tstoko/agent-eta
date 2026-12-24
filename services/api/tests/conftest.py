@@ -66,7 +66,8 @@ def make_client(
     app = create_app(settings, db)
     if now is not None:
         app.dependency_overrides[get_now] = lambda: now
-    return TestClient(app, client=(host, 50000))
+    base = "http://127.0.0.1" if auth_mode == "local" else "http://testserver"
+    return TestClient(app, client=(host, 50000), base_url=base)
 
 
 @pytest.fixture

@@ -219,7 +219,15 @@ docs/               status, ADRs, predictor and workflow algorithms, evaluations
 | GET | `/v1/workflows/{id}/graph` | Declared graph; revision as `ETag` |
 | GET | `/v1/workflows/{id}` | `run_id`; graph, task states of one run, its last stored forecast |
 | GET | `/v1/workflows/{id}/forecast` | `quantiles`, `run_id`; computes a forecast and stores an immutable snapshot |
+| GET | `/v1/stream` | Server-sent changes; `workflow_id`, `run_id` or `task_id`; resumes with `Last-Event-ID` |
+| GET | `/v1/changes` | `since`; the same as a plain request, for polling |
+| GET | `/v1/tasks`, `/v1/task-filters` | Tasks of all runs with filters, current blockers and last stored forecast |
+| POST | `/v1/tasks/forecasts` | Current forecasts of up to 100 tasks; reuses recent snapshots |
+| GET | `/v1/tasks/{id}/forecasts`, `/v1/runs/{id}/forecasts` | Stored forecasts over time and the actual finish |
+| GET | `/v1/tasks/{id}/events` | Paginated; `order=desc` for newest first |
+| GET | `/v1/workflows` | Workflows with latest run and its last stored forecast |
+| GET | `/v1/session` | Workspace of the caller's key |
 | GET | `/v1/metrics/calibration` | `target_type`, `source_type`, `selection=first\|last\|all` |
 | GET | `/healthz`, `/readyz` | Liveness / DB readiness |
 
-Stream, export and delete endpoints in `TECHNICAL_SPEC.md` §8 are **not implemented yet**.
+Export and delete endpoints in `TECHNICAL_SPEC.md` §8 are **not implemented yet**.

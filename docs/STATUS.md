@@ -149,5 +149,10 @@ and 100 separate reporters into one run, lost no events.
 - Sync reaches this computer, or servers named at build time.
 - Local history has no retention limit yet; that comes with M6. It can be exported and deleted.
 
-## Next: M5 — Dashboard and developer experience
-M5 builds on the workflow endpoints: `changes` and `affected_tasks` are meant for its live updates.
+## M5 — Dashboard and developer experience · in progress
+- **Done:** live API. `GET /v1/stream` and `/v1/changes`, lists of tasks and workflows, stored forecasts over time, forecasts shared
+  between viewers, calibration of whole runs, `/v1/session`, serving of a built dashboard. Migration `0005`. Decisions: ADR 0007.
+  Tests: `services/api/tests/test_stream.py`, `test_listing.py`, on SQLite and PostgreSQL.
+- **Not started:** `apps/dashboard` (`/dashboard/` answers that it is not built), its browser tests, `docs/dashboard.md`, CI, compose and
+  Dockerfile changes.
+- **Not measured:** delay from an event to the browser, and server load with 50 idle streams.

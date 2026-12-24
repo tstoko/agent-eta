@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from eta_api.api_models import IngestItem, IngestResponse
 from eta_api.auth import PrincipalDep
-from eta_api.deps import get_session
+from eta_api.deps import FeedDep, get_session
 from eta_api.ingest import (
     BatchValidationError,
     TaskRunConflictError,
@@ -33,6 +33,7 @@ def post_events(
     batch: EventBatch,
     principal: PrincipalDep,
     session: Annotated[Session, Depends(get_session)],
+    feed: FeedDep,
 ) -> IngestResponse:
     """Ingest a batch of canonical events (max 1000). Atomic and idempotent."""
     try:
@@ -51,6 +52,8 @@ def post_events(
         raise HTTPException(
             status.HTTP_409_CONFLICT, {"message": str(exc), "details": exc.details}
         ) from exc
+    if res.accepted:
+        feed.announce()
     return IngestResponse(
         workspace_id=principal.workspace_id,
         accepted=res.accepted,

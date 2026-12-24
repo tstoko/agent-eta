@@ -92,6 +92,8 @@ def main(argv: list[str] | None = None) -> int:
             host=args.host,
             port=args.port,
             reload=args.reload,
+            # Live streams end at once when the server is asked to stop. This is for the rest.
+            timeout_graceful_shutdown=10,
         )
         return 0
     if args.cmd == "openapi":

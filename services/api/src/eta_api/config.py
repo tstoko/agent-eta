@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import Field
@@ -25,6 +26,17 @@ class Settings(BaseSettings):
     stale_task_seconds: float = 86_400.0
     #: Simulated schedules per workflow forecast.
     workflow_simulation_runs: Annotated[int, Field(ge=100, le=100_000)] = 2000
+    #: How often one process looks for changes made by others while someone is listening.
+    stream_poll_seconds: Annotated[float, Field(ge=0.05, le=60)] = 0.5
+    #: Least time between two messages of one stream. What happens in between is combined.
+    stream_min_interval_seconds: Annotated[float, Field(ge=0, le=60)] = 0.5
+    stream_heartbeat_seconds: Annotated[float, Field(ge=0.1, le=300)] = 15.0
+    #: How soon an open stream notices that its key was revoked.
+    stream_key_check_seconds: Annotated[float, Field(ge=0.05, le=300)] = 5.0
+    #: Open streams per process; more are refused with 503.
+    stream_max_connections: Annotated[int, Field(ge=1)] = 500
+    #: Built dashboard to serve under /dashboard/. Default: the one built in this repository.
+    dashboard_dir: Path | None = None
     log_level: str = "INFO"
 
 
