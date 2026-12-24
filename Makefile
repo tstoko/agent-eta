@@ -4,7 +4,7 @@
 # Workspace sources on PYTHONPATH: makes every command independent of editable-install .pth
 # files, which this uv version can leave flagged hidden on macOS (Python then skips them).
 #: Relative paths (make runs from the repo root; the checkout path may contain spaces).
-export PYTHONPATH := packages/schemas/src:packages/py_sdk/src:packages/data_sources/src:packages/data_pipeline/src:packages/evaluation/src:packages/predictor/src:services/api/src
+export PYTHONPATH := packages/schemas/src:packages/py_sdk/src:packages/data_sources/src:packages/data_pipeline/src:packages/evaluation/src:packages/predictor/src:packages/workflow/src:services/api/src
 RUN := uv run --no-sync
 
 setup:      ## install all workspace packages + dev tools
