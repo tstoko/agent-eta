@@ -57,9 +57,12 @@ def problems(root: Path, files: list[Path] | None = None) -> list[str]:
                 broken.append(f"{where}: no such file")
             elif not linked.is_relative_to(root.resolve()):
                 broken.append(f"{where}: outside the repository")
-            elif anchor and linked.suffix == ".md":
-                if anchor not in anchors(linked.read_text(encoding="utf-8")):
-                    broken.append(f"{where}: no such heading")
+            elif (
+                anchor
+                and linked.suffix == ".md"
+                and anchor not in anchors(linked.read_text(encoding="utf-8"))
+            ):
+                broken.append(f"{where}: no such heading")
     return broken
 
 
