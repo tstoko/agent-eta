@@ -441,3 +441,20 @@ def test_the_result_counts_what_was_left_out() -> None:
     )
     assert (result.mapped_spans, result.other_spans, result.unfinished_spans) == (2, 2, 1)
     assert result.invalid_spans == 0
+
+
+def test_a_parent_missing_from_the_data_changes_what_is_said_about_its_child() -> None:
+    """Why the files of one trace belong in one import: same event id, different content."""
+    trace_id, parent_id, child_id = "a" * 32, "b" * 16, "c" * 16
+    agent = {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "a"}
+    parent = SpanRecord(trace_id, parent_id, None, 1_000, 3_000, agent)
+    child = SpanRecord(trace_id, child_id, parent_id, 1_500, 2_000, {**agent})
+
+    alone = map_spans([child]).events
+    together = [e for e in map_spans([parent, child]).events if e["task_id"].endswith(child_id)]
+
+    assert [e["event_id"] for e in alone] == [e["event_id"] for e in together]
+    assert all("parent_task_id" not in e for e in alone)
+    assert all(e["parent_task_id"].endswith(parent_id) for e in together)
+    # Without its root span a trace says nothing about the run.
+    assert not [e for e in alone if e["event_type"].startswith("run_")]

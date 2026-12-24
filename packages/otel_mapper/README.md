@@ -30,4 +30,10 @@ from universal_eta import Client
 tracer_provider.add_span_processor(EtaSpanProcessor(Client("http://127.0.0.1:8000")))
 ```
 
-The capability declaration is in `eta_otel.CAPABILITIES`. A developer guide is not written yet.
+Install `py_sdk` in the same command as this package: on its own the installer would look for
+`universal-eta` on PyPI, which is not this project.
+
+The capability declaration is in `eta_otel.CAPABILITIES`. The
+[developer guide](../../docs/developer-guide.md) says what is mapped and what cannot be seen;
+[ADR 0008](../../docs/adr/0008-m5-developer-integrations.md) records why. Tested with
+opentelemetry-sdk 1.46.2.
