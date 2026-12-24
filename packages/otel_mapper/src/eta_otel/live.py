@@ -14,9 +14,6 @@ from collections import OrderedDict
 from dataclasses import dataclass, replace
 from typing import Any
 
-from opentelemetry.context import Context
-from opentelemetry.sdk.trace import ReadableSpan, Span, SpanProcessor
-from opentelemetry.trace import StatusCode
 from universal_eta import Client
 
 from eta_otel.mapping import (
@@ -32,6 +29,15 @@ from eta_otel.mapping import (
     task_type_of,
     workflow_of,
 )
+
+try:
+    from opentelemetry.context import Context
+    from opentelemetry.sdk.trace import ReadableSpan, Span, SpanProcessor
+    from opentelemetry.trace import StatusCode
+except ImportError as exc:  # pragma: no cover - exercised by the external install check
+    raise ImportError(
+        "the live processor needs OpenTelemetry: pip install 'universal-eta-otel[sdk]'"
+    ) from exc
 
 log = logging.getLogger("universal_eta")
 

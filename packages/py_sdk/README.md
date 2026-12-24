@@ -8,7 +8,7 @@ Not published to PyPI. Install from a checkout of this repository:
 
 ```bash
 pip install /path/to/repo/packages/py_sdk
-# or, in a uv project
+# or, in a uv project (add --editable if you also add packages/otel_mapper)
 uv add /path/to/repo/packages/py_sdk
 ```
 

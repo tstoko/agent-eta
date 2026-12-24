@@ -40,9 +40,10 @@ pip install <repo>/packages/py_sdk <repo>/packages/otel_mapper      # + OTLP fil
 pip install <repo>/packages/py_sdk "<repo>/packages/otel_mapper[sdk]"   # + live span processor
 ```
 
-With `uv`, the same paths after `uv add`. Always name `py_sdk` in the same command as
-`otel_mapper`: on its own the installer would look for a package called `universal-eta` on PyPI,
-which is not this one.
+With `uv`, use `uv add --editable` with the same paths; without `--editable` uv refuses the pair
+with the mapper. Always name `py_sdk` in the same command as `otel_mapper`: on its own the
+installer would look for a package called `universal-eta` on PyPI, which is not this one.
+`sh examples/integrations/check_install.sh` checks these combinations from outside the checkout.
 
 ## 3. The Python SDK
 

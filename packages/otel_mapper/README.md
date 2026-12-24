@@ -30,7 +30,7 @@ from universal_eta import Client
 tracer_provider.add_span_processor(EtaSpanProcessor(Client("http://127.0.0.1:8000")))
 ```
 
-Install `py_sdk` in the same command as this package: on its own the installer would look for
+In a `uv` project use `uv add --editable` with both paths. Install `py_sdk` in the same command as this package: on its own the installer would look for
 `universal-eta` on PyPI, which is not this project.
 
 The capability declaration is in `eta_otel.CAPABILITIES`. The
