@@ -6,9 +6,13 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from conftest import Server
 from eta_example_support import read
+
+pytest_plugins = ("eta_live_server",)
+if TYPE_CHECKING:
+    from eta_live_server import Server
 
 GUIDE = Path(__file__).parents[2] / "docs" / "developer-guide.md"
 BLOCK = re.compile(r"^```(\w*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)

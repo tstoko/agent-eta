@@ -1,4 +1,8 @@
-"""A real ``eta-api`` process on a scratch database, for the examples and the developer guide."""
+"""A real ``eta-api`` process on a scratch database, for the examples and the developer guide.
+
+Not a ``conftest.py``: the API tests import theirs by that name, and a second one hides it.
+Test modules that need the ``eta_server`` fixture list this module in ``pytest_plugins``.
+"""
 
 from __future__ import annotations
 

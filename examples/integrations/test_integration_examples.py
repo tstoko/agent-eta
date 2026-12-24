@@ -7,9 +7,9 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
-from conftest import Server
 from eta_example_support import stored
 from eta_otel import cli
 from eta_otel.live import EtaSpanProcessor
@@ -20,6 +20,10 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from otel_agent import cancelled_run
 from universal_eta import Client
+
+pytest_plugins = ("eta_live_server",)
+if TYPE_CHECKING:
+    from eta_live_server import Server
 
 HERE = Path(__file__).parent
 

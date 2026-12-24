@@ -110,6 +110,5 @@ pythonpath = [
   "packages/workflow/src",
   "services/api/src",
   "packages/py_sdk/tests",  # the stub backend, also used by the integrations' tests
-  "examples/integrations",
 ]
 addopts = "-q"
