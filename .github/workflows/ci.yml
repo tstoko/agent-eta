@@ -87,6 +87,8 @@ jobs:
       - run: npx playwright install --with-deps --no-shell chromium
       - name: Extension in Chromium on synthetic pages, sync against a real API
         run: make extension-test
+      - name: Store package builds reproducibly and passes its content check
+        run: make extension-package
 
   dashboard:
     runs-on: ubuntu-latest
@@ -103,6 +105,17 @@ jobs:
       - run: npx playwright install --with-deps --no-shell chromium
       - name: Built dashboard in Chromium against a real API
         run: make dashboard-test
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v5
+      - name: Known vulnerabilities in the locked dependencies
+        run: make audit
 
   # The only place where the image, the Compose file and the proxy configuration are run.
   compose:

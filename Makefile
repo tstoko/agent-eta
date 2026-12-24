@@ -1,6 +1,6 @@
 .PHONY: setup lint typecheck test check web-setup web-check extension extension-package extension-test dashboard dashboard-test migrate serve demo forecast-demo sdk-quickstart openapi up down \
 	five-agents five-agents-simulated workflow-load-smoke stream-load \
-	data-sources data-fixtures data-import-fixtures attribution capabilities
+	data-sources data-fixtures data-import-fixtures attribution capabilities licences audit
 
 # Workspace sources on PYTHONPATH: makes every command independent of editable-install .pth
 # files, which this uv version can leave flagged hidden on macOS (Python then skips them).
@@ -72,3 +72,7 @@ attribution:
 # --- release ---
 capabilities:  ## rewrite the generated tables of docs/capabilities.md from the code
 	$(RUN) python infra/release/capabilities.py
+licences:  ## rewrite the generated tables of docs/licences.md from the lock files
+	$(RUN) python infra/release/licences.py
+audit:  ## known vulnerabilities in all locked dependencies; needs the network
+	infra/release/audit.sh
