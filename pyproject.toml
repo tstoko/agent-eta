@@ -10,6 +10,7 @@ dependencies = [
   "eta-data-pipeline",
   "eta-evaluation",
   "eta-predictor",
+  "universal-eta",
 ]
 
 [tool.uv]
@@ -18,6 +19,7 @@ package = false
 [tool.uv.workspace]
 members = [
   "packages/schemas",
+  "packages/py_sdk",
   "packages/data_sources",
   "packages/data_pipeline",
   "packages/evaluation",
@@ -27,6 +29,7 @@ members = [
 
 [tool.uv.sources]
 eta-schemas = { workspace = true }
+universal-eta = { workspace = true }
 eta-api = { workspace = true }
 eta-data-sources = { workspace = true }
 eta-data-pipeline = { workspace = true }
@@ -55,13 +58,14 @@ strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = [
   "packages/schemas/src",
+  "packages/py_sdk/src",
   "packages/data_sources/src",
   "packages/data_pipeline/src",
   "packages/evaluation/src",
   "packages/predictor/src",
   "services/api/src",
 ]
-packages = ["eta_schemas", "eta_api", "eta_data_sources", "eta_data_pipeline", "eta_evaluation", "eta_predictor"]
+packages = ["eta_schemas", "universal_eta", "eta_api", "eta_data_sources", "eta_data_pipeline", "eta_evaluation", "eta_predictor"]
 
 [[tool.mypy.overrides]]
 module = ["alembic.*", "zstandard.*"]
@@ -70,6 +74,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = [
   "packages/schemas/tests",
+  "packages/py_sdk/tests",
   "packages/data_sources/tests",
   "packages/data_pipeline/tests",
   "packages/evaluation/tests",
@@ -80,6 +85,7 @@ testpaths = [
 # (macOS can flag them hidden; see README).
 pythonpath = [
   "packages/schemas/src",
+  "packages/py_sdk/src",
   "packages/data_sources/src",
   "packages/data_pipeline/src",
   "packages/evaluation/src",
