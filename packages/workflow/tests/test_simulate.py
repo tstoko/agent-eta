@@ -400,6 +400,35 @@ def test_quantiles_are_ordered_and_never_before_now() -> None:
                     assert 0 <= start <= t.finish[q]
 
 
+def test_every_missing_number_has_a_named_cause_whatever_the_statuses() -> None:
+    rng = random.Random(14)
+    nothing = Problem("insufficient_history", "no_comparable_history")
+    others = ["waiting", "blocked", "retrying", "failed", "cancelled", "completed", "unknown"]
+    missing = 0
+    for _ in range(400):
+        tasks, edges, capacity = stochastic(rng)
+        mixed = []
+        for t in tasks:
+            if rng.random() < 0.3:
+                t = replace(t, status=rng.choice(others))
+            if rng.random() < 0.15:
+                t = replace(t, duration=nothing)
+            if rng.random() < 0.3 and not isinstance(t.duration, Problem):
+                t = replace(t, duration=Tail(3, rng.random()))
+            mixed.append(replace(t, counts=rng.random() < 0.8))
+        s = sim(mixed, edges, capacity)
+        estimates: list[Any] = [(t.finish, t.reason, t.limited_by) for t in s.tasks.values()]
+        if not s.finished:
+            estimates.append((s.completion.quantiles, s.reason, s.limited_by))
+        for quantiles, reason, limits in estimates:
+            values = list(quantiles.values())
+            assert (reason is not None) == all(v is None for v in values)
+            assert bool(limits) == (None in values)
+            missing += None in values
+            assert all(0 < x.share <= 1 for x in limits)
+    assert missing > 500
+
+
 def test_input_order_is_irrelevant_and_the_seed_reproduces_everything() -> None:
     rng = random.Random(13)
     for _ in range(30):

@@ -44,7 +44,9 @@ Generators cannot be decorated (their run time is not their call time); use a ta
 
 `agent`, `model`, `provider`, `category`, `task_type` (`user_defined` by default, or `model_call`,
 `agent_run`, `tool_call`), `input_tokens`, `input_bytes`, `complexity`
-(`small` / `medium` / `large` / `xlarge`), `depends_on` (task handles or ids).
+(`small` / `medium` / `large` / `xlarge`), `depends_on` (task handles or ids), `pool` (the
+resource pool it runs in) and `key` (the step of a declared workflow it carries out; the task
+name by default).
 
 Anything you leave out is sent as unknown; a misspelled option raises `TypeError`. `model` is stored exactly as given: it is never split
 into a provider and a model. Pass sizes when you declare the task, because the forecaster only
@@ -96,11 +98,44 @@ The call never raises. `reason` is the server's explanation, or one of `disabled
 `GET /v1/tasks/{id}/forecast`), `task_not_found`, `http_<status>`, `invalid_response`,
 `no_estimate`. Missing quantiles stay `None`.
 
+## Workflows
+
+Declare the steps once, for example at start-up. Every run of the workflow is then forecast as a
+whole, including steps that have not begun:
+
+```python
+from universal_eta import WorkflowGraph
+
+graph = WorkflowGraph()
+graph.task("research", agent="a1", pool="llm")          # same options as wf.task()
+graph.task("write", agent="a2", depends_on=["research"])
+graph.pool("llm", capacity=2)                            # at most two at the same time
+declared = eta.declare_workflow("launch-flow", graph)
+if not declared.ok:
+    print(declared.reason, declared.detail)              # e.g. "cycle", "dependency cycle: a -> b -> a"
+
+with eta.workflow("launch-flow") as wf:
+    ...
+    eta.flush()
+    f = eta.get_workflow_forecast(wf)                    # or a workflow id: its latest run
+    print(f.remaining_seconds["p50"], f.critical_path, f.reason)
+    for step in f.tasks:
+        print(step.name, step.status, step.predicted_start_at.get("p50"), step.waiting_for)
+```
+
+- A step and a task belong together if they have the same name (or `key`). Describe the step like the
+  task: comparable past tasks are found by type, category, model and sizes.
+- Declaring replaces the graph the server has. Declaring the same graph again changes nothing.
+- The graph describes and forecasts; it does not start, order or limit anything in your program.
+- Without a declared graph, `depends_on` on tasks is enough to forecast waiting tasks.
+- Neither call raises because of the backend. Both have async variants: `adeclare_workflow`,
+  `aget_workflow_forecast`.
+
 ## What is sent
 
 Metadata only: run, task and event ids; event type, attempt and timestamps; the workflow name,
 agent id, provider, model, task type and category; input sizes; progress fraction; tool names;
-upstream task ids; and, for failures, the exception **class name**.
+upstream task ids; resource pools and declared graphs; and, for failures, the exception **class name**.
 
 Never sent: arguments, return values, prompts, outputs or exception messages.
 

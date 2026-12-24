@@ -1,6 +1,6 @@
 # Universal AI ETA — build handoff
 
-**Status:** M0, M1, M1.5 and the engine, API and evaluation parts of M2 are implemented (Python backend): canonical events and run/task history; rights-gated, metadata-only public trace imports; task forecasts from a workspace's own history, with stored snapshots and calibration. No workflow forecasts (M3), browser extension or dashboard yet. See [`docs/STATUS.md`](docs/STATUS.md).
+**Status:** M0 to M3 are implemented (Python backend and SDK): canonical events and run/task history; rights-gated, metadata-only public trace imports; task forecasts from a workspace's own history, with stored snapshots and calibration; and forecasts of multi-agent workflows with dependencies and limited resource pools. No browser extension or dashboard yet. See [`docs/STATUS.md`](docs/STATUS.md).
 
 **What to give a coding agent:** Open this folder as the project requirements and instruct it to read `AGENTS.md` first. Then implement `MILESTONES.md` in order while treating `PRODUCT_SPEC.md`, `TECHNICAL_SPEC.md`, and `DATA_INGESTION.md` as the source of truth.
 
@@ -135,6 +135,43 @@ uv run eta-data snapshot --name m2 --target-type model_call --include-unsuccessf
 uv run eta-data evaluate-predictor <snapshot_id> --out docs/evaluations/my_run
 ```
 
+### Workflow forecasts (M3)
+
+```bash
+make five-agents-simulated                        # deterministic, no server
+make five-agents ARGS="--url http://127.0.0.1:8000"   # live, through the SDK
+```
+
+Declare the steps once, then report runs as usual. With the SDK:
+
+```python
+graph = WorkflowGraph()
+graph.task("research", agent="a1", pool="llm")
+graph.task("write", agent="a2", depends_on=["research"])
+graph.pool("llm", capacity=2)
+eta.declare_workflow("launch-flow", graph)
+```
+
+Or over HTTP:
+
+```bash
+curl -s -X PUT http://127.0.0.1:8000/v1/workflows/launch-flow/graph -H 'Content-Type: application/json' -d '{
+  "tasks": [{"key": "research", "task_type": "agent_run", "source_type": "sdk_instrumented"},
+            {"key": "write", "task_type": "agent_run", "source_type": "sdk_instrumented"}],
+  "dependencies": [{"upstream": "research", "downstream": "write"}],
+  "pools": [{"name": "llm", "capacity": 2}]}'
+curl -s "http://127.0.0.1:8000/v1/workflows/launch-flow/forecast?quantiles=0.5,0.8,0.9"
+```
+
+- A forecast is about one run: the one that started last, or `run_id=…`.
+- Tasks are matched to steps by the event attribute `task_key` (the SDK sends the task name), or by an equal task id.
+- To change a declared graph, send its revision in `If-Match` (or `*`). A cycle or a stale revision gives 409.
+- Without a declared graph, `dependency_added` events are enough to forecast waiting tasks.
+- After a failure, whatever depends on the failed task has no finish time until a retry has started.
+- Upgrading: `eta-api migrate` applies migration `0004` and re-derives stored tasks once.
+
+The rules, reasons and limits are in [`docs/workflow.md`](docs/workflow.md).
+
 ### Layout
 
 ```text
@@ -143,11 +180,13 @@ packages/data_sources/  eta_data_sources: rights catalogue + metadata-only parse
 packages/data_pipeline/ eta_data_pipeline: import, quarantine, quality, snapshots, `eta-data` CLI
 packages/evaluation/    eta_evaluation: time-split baselines, predictor comparison, metrics (pure)
 packages/predictor/     eta_predictor: similar-history duration forecasts (pure, NumPy only)
+packages/workflow/     eta_workflow: graph validation and schedule simulation (pure, NumPy only)
+packages/py_sdk/       universal_eta: instrumentation client (standard library only)
 services/api/       eta_api: FastAPI app, SQLAlchemy models, Alembic migrations, lifecycle reducer, CLI
-examples/           sample_task_flow and forecast_demo (stdlib HTTP clients)
+examples/           sample_task_flow, forecast_demo, sdk_quickstart and demo_five_agents
 tests/fixtures/     event fixtures; predictor/ = shared golden forecast cases; sources/ = pinned metadata-only trace samples + ATTRIBUTION.md
 infra/              docker-compose.yml (PostgreSQL + API)
-docs/               status, ADRs, predictor algorithm, evaluations, generated OpenAPI
+docs/               status, ADRs, predictor and workflow algorithms, evaluations, generated OpenAPI
 ```
 
 ### API (v1, implemented)
@@ -159,8 +198,13 @@ docs/               status, ADRs, predictor algorithm, evaluations, generated Op
 | GET | `/v1/runs/{id}` | Run, derived task states, finish-to-start dependencies |
 | GET | `/v1/runs/{id}/events` | Stable-ordered event log |
 | GET | `/v1/tasks/{id}` | Task state + its events + lifecycle anomalies |
-| GET | `/v1/tasks/{id}/forecast` | `quantiles=0.5,0.8,0.9`; stores an immutable snapshot |
+| GET | `/v1/tasks/{id}/forecast` | `quantiles=0.5,0.8,0.9`; start time and `waiting_for` when a graph determines them; stores an immutable snapshot |
+| POST | `/v1/workflows` | Create a workflow without a graph (optional) |
+| PUT | `/v1/workflows/{id}/graph` | Complete graph; `If-Match` revision; 409 on a cycle or stale revision |
+| GET | `/v1/workflows/{id}/graph` | Declared graph; revision as `ETag` |
+| GET | `/v1/workflows/{id}` | `run_id`; graph, task states of one run, its last stored forecast |
+| GET | `/v1/workflows/{id}/forecast` | `quantiles`, `run_id`; computes a forecast and stores an immutable snapshot |
 | GET | `/v1/metrics/calibration` | `target_type`, `source_type`, `selection=first\|last\|all` |
 | GET | `/healthz`, `/readyz` | Liveness / DB readiness |
 
-Workflow, stream, export and delete endpoints in `TECHNICAL_SPEC.md` §8 are **not implemented yet**.
+Stream, export and delete endpoints in `TECHNICAL_SPEC.md` §8 are **not implemented yet**.

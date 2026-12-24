@@ -9,12 +9,17 @@ from typing import Any
 import pytest
 from conftest import ev
 from eta_api.db import Database
-from eta_api.ingest import canonical_payload, ingest_events, restore_event
+from eta_api.ingest import (
+    canonical_payload,
+    ingest_events,
+    rebuild_task_timing,
+    restore_event,
+)
 from eta_api.models import Event, Run, Task, TaskDependency, Workspace
 from eta_api.reducer import reduce_run, reduce_task
 from eta_schemas import CanonicalEvent, EventType
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 Headers = dict[str, str]
 MakeWs = Callable[[str], Headers]
@@ -145,6 +150,18 @@ def test_a_batch_does_not_read_back_other_tasks_of_a_long_run(db: Database) -> N
 
     assert rows_read(range(0, 200)) == 400
     assert rows_read(range(200, 205)) == 10
+
+
+def test_upgrade_derives_the_new_columns_of_stored_tasks(db: Database) -> None:
+    with db.sessionmaker() as s:
+        s.add(Workspace(id="wk", name="wk"))
+        s.commit()
+        ingest_events(s, "wk", [ev("task_started", "a", attributes={"resource_pool": "gpu"})])
+        s.execute(update(Task).values(resource_pool=None, timing_version=1))
+        s.commit()
+        assert rebuild_task_timing(s) == 1 and rebuild_task_timing(s) == 0
+    with db.sessionmaker() as s:
+        assert s.scalars(select(Task.resource_pool)).one() == "gpu"
 
 
 # --- dependency scope ---------------------------------------------------------------------------

@@ -746,9 +746,10 @@ def _task_out(
         return out | {"reason": "unknown", "reason_detail": why}
     outcome, f = p.simulation.tasks[node.id], p.durations[node.id]
     finish = p.finish(node.id)
-    limits = _limits(p.plan, outcome.limited_by)
+    limits, reason = _limits(p.plan, outcome.limited_by), outcome.reason
     if task.status == "running" and f.distribution is not None:
         # Exact quantiles are shown, so their own limit counts, not that of the samples.
+        reason = None
         tail = Problem("insufficient_history", "beyond_supported_history")
         own = [Limit(node.id, tail, 1 - outcome.support)]
         limits = _limits(p.plan, own) if None in finish.values() else []
@@ -759,8 +760,8 @@ def _task_out(
         "waiting_for": _upstream(p, outcome, quantiles),
         "slot_wait_share": outcome.slot_wait_share,
         "support": outcome.support,
-        "reason": outcome.reason.reason if outcome.reason else None,
-        "reason_detail": outcome.reason.detail if outcome.reason else None,
+        "reason": reason.reason if reason else None,
+        "reason_detail": reason.detail if reason else None,
         "limited_by": limits,
         "effective_sample_size": f.effective_sample_size,
         "cohort_level": f.cohort_level,

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal AI ETA API",
-    "description": "Canonical event ingestion, run/task history and task forecasts from the workspace's own completed tasks. Without enough comparable history a forecast is null with a reason; this service never fabricates ETAs.",
+    "description": "Canonical event ingestion, run/task history, and task and workflow forecasts from the workspace's own completed tasks. Without enough comparable history a forecast is null with a reason; this service never fabricates ETAs.",
     "version": "0.1.0"
   },
   "paths": {
@@ -337,7 +337,7 @@
           "forecasts"
         ],
         "summary": "Get Task Forecast",
-        "description": "Remaining time from this workspace's own comparable history. Stores a snapshot.",
+        "description": "Remaining time from this workspace's own comparable history. Stores a snapshot.\n\nA task that has not started, or is waiting, gets a start and finish time when its workflow\ngraph determines them; ``waiting_for`` names the unfinished tasks it depends on.",
         "operationId": "get_task_forecast_v1_tasks__task_id__forecast_get",
         "parameters": [
           {
@@ -475,10 +475,367 @@
           }
         }
       }
+    },
+    "/v1/workflows": {
+      "post": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Post Workflow",
+        "description": "Create a workflow without a graph. Optional: PUT on its graph creates it as well.",
+        "operationId": "post_workflow_v1_workflows_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key"
+          },
+          "409": {
+            "description": "The workflow already exists"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workflows/{workflow_id}/graph": {
+      "put": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Put Workflow Graph",
+        "description": "Declare the complete graph. It applies to every unfinished run of the workflow.\n\nSending the current graph again changes nothing, so it can be declared at every start.",
+        "operationId": "put_workflow_graph_v1_workflows__workflow_id__graph_put",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Revision being replaced, as returned in ETag, or * to replace any. Required to change an existing graph.",
+              "title": "If-Match"
+            },
+            "description": "Revision being replaced, as returned in ETag, or * to replace any. Required to change an existing graph."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowGraphIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowGraphPut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key"
+          },
+          "409": {
+            "description": "Dependency cycle, or If-Match is not the current revision"
+          },
+          "422": {
+            "description": "Invalid graph: duplicate, unknown or self-dependent tasks"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Get Workflow Graph",
+        "description": "The declared graph; its revision is also the ETag.",
+        "operationId": "get_workflow_graph_v1_workflows__workflow_id__graph_get",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowGraphOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key"
+          },
+          "404": {
+            "description": "No such workflow, or no such run of it, in this workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workflows/{workflow_id}": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Get Workflow",
+        "description": "Declared graph, task states of one run and that run's last stored forecast.",
+        "operationId": "get_workflow_v1_workflows__workflow_id__get",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Run to look at; default: the run that started last",
+              "title": "Run Id"
+            },
+            "description": "Run to look at; default: the run that started last"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key"
+          },
+          "404": {
+            "description": "No such workflow, or no such run of it, in this workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workflows/{workflow_id}/forecast": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Get Workflow Forecast",
+        "description": "Forecast the rest of one run: start and finish of every task, completion, bottlenecks,\nand why the forecast changed. Always computed from the current state; stores a snapshot.",
+        "operationId": "get_workflow_forecast_v1_workflows__workflow_id__forecast_get",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Run to look at; default: the run that started last",
+              "title": "Run Id"
+            },
+            "description": "Run to look at; default: the run that started last"
+          },
+          {
+            "name": "quantiles",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated probabilities between 0 and 1, at most 20",
+              "default": "0.5,0.8,0.9",
+              "title": "Quantiles"
+            },
+            "description": "Comma-separated probabilities between 0 and 1, at most 20"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowForecastOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key"
+          },
+          "404": {
+            "description": "No such workflow, or no such run of it, in this workspace"
+          },
+          "400": {
+            "description": "Malformed quantiles"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "BottleneckOut": {
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "task_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Key"
+          },
+          "criticality": {
+            "type": "number",
+            "title": "Criticality"
+          },
+          "critical_seconds": {
+            "type": "number",
+            "title": "Critical Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "criticality",
+          "critical_seconds"
+        ],
+        "title": "BottleneckOut"
+      },
       "CalibrationExclusions": {
         "properties": {
           "still_open": {
@@ -640,6 +997,26 @@
         ],
         "title": "CohortOut"
       },
+      "CriticalPathOut": {
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskRef"
+            },
+            "type": "array",
+            "title": "Tasks",
+            "default": []
+          },
+          "share": {
+            "type": "number",
+            "title": "Share",
+            "default": 0.0
+          }
+        },
+        "type": "object",
+        "title": "CriticalPathOut",
+        "description": "The most frequent set of delaying tasks, in starting order."
+      },
       "DependencyOut": {
         "properties": {
           "upstream_task_id": {
@@ -769,6 +1146,62 @@
         ],
         "title": "EventOut"
       },
+      "ForecastChange": {
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "task_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Key"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "first_forecast",
+              "time_elapsed",
+              "task_added",
+              "task_removed",
+              "task_reported",
+              "task_status",
+              "task_overtaken",
+              "pool_changed",
+              "dependency_added",
+              "dependency_removed",
+              "capacity_changed",
+              "graph_revised",
+              "history_changed",
+              "version_changed"
+            ],
+            "title": "Kind"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "detail"
+        ],
+        "title": "ForecastChange"
+      },
       "ForecastMetrics": {
         "properties": {
           "n": {
@@ -817,6 +1250,218 @@
           "intervals"
         ],
         "title": "ForecastMetrics"
+      },
+      "GraphDependency": {
+        "properties": {
+          "upstream": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+            "title": "Upstream"
+          },
+          "downstream": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+            "title": "Downstream"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "upstream",
+          "downstream"
+        ],
+        "title": "GraphDependency",
+        "description": "``downstream`` may start only after ``upstream`` has finished."
+      },
+      "GraphPool": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "capacity": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Capacity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "capacity"
+        ],
+        "title": "GraphPool"
+      },
+      "GraphTask": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$",
+            "title": "Key"
+          },
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "task_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "task_category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Category"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "resource_pool": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Pool"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "input_bytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Bytes"
+          },
+          "tool_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Name"
+          },
+          "complexity_bucket": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "small",
+                  "medium",
+                  "large",
+                  "xlarge"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complexity Bucket"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "GraphTask",
+        "description": "One step. Everything but ``key`` is optional; it describes the step before it is reported,\nso that similar past tasks can be found. Unknown values stay null."
       },
       "HTTPValidationError": {
         "properties": {
@@ -928,6 +1573,92 @@
           "mean_width_seconds"
         ],
         "title": "IntervalScore"
+      },
+      "LimitOut": {
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "task_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Key"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "insufficient_history",
+              "unknown",
+              "blocked"
+            ],
+            "title": "Reason"
+          },
+          "reason_detail": {
+            "type": "string",
+            "title": "Reason Detail"
+          },
+          "share": {
+            "type": "number",
+            "title": "Share"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "reason_detail",
+          "share"
+        ],
+        "title": "LimitOut",
+        "description": "A task because of which some or all quantiles are null."
+      },
+      "PreviousForecast": {
+        "properties": {
+          "forecast_id": {
+            "type": "string",
+            "title": "Forecast Id"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "predicted_finish_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Finish At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "forecast_id",
+          "as_of",
+          "predicted_finish_at"
+        ],
+        "title": "PreviousForecast"
       },
       "QuantileScore": {
         "properties": {
@@ -1146,6 +1877,19 @@
           "event_count"
         ],
         "title": "RunOut"
+      },
+      "SourceType": {
+        "type": "string",
+        "enum": [
+          "browser_observed",
+          "sdk_instrumented",
+          "otel_imported",
+          "manual",
+          "public_dataset",
+          "customer_import",
+          "benchmark_run"
+        ],
+        "title": "SourceType"
       },
       "TargetCalibration": {
         "properties": {
@@ -1576,6 +2320,7 @@
                 "enum": [
                   "insufficient_history",
                   "unknown",
+                  "blocked",
                   "finished"
                 ]
               },
@@ -1595,6 +2340,20 @@
               }
             ],
             "title": "Reason Detail"
+          },
+          "waiting_for": {
+            "items": {
+              "$ref": "#/components/schemas/UpstreamOut"
+            },
+            "type": "array",
+            "title": "Waiting For"
+          },
+          "limited_by": {
+            "items": {
+              "$ref": "#/components/schemas/LimitOut"
+            },
+            "type": "array",
+            "title": "Limited By"
           },
           "actual_finished_at": {
             "anyOf": [
@@ -1687,6 +2446,8 @@
           "blocked_seconds",
           "reason",
           "reason_detail",
+          "waiting_for",
+          "limited_by",
           "actual_finished_at",
           "method",
           "predictor_version",
@@ -1960,6 +2721,96 @@
         ],
         "title": "TaskOut"
       },
+      "TaskRef": {
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "task_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Key"
+          }
+        },
+        "type": "object",
+        "title": "TaskRef",
+        "description": "A task of the run, a declared step that has not been reported yet (``task_id`` null), or\na task that belongs to no declared step (``task_key`` null)."
+      },
+      "TaskType": {
+        "type": "string",
+        "enum": [
+          "model_call",
+          "agent_run",
+          "tool_call",
+          "user_defined"
+        ],
+        "title": "TaskType"
+      },
+      "UpstreamOut": {
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "task_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Key"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "predicted_finish_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Finish At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "predicted_finish_at"
+        ],
+        "title": "UpstreamOut"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -1999,6 +2850,1004 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WorkflowCreate": {
+        "properties": {
+          "workflow_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "WorkflowCreate"
+      },
+      "WorkflowDependencyOut": {
+        "properties": {
+          "upstream": {
+            "$ref": "#/components/schemas/TaskRef"
+          },
+          "downstream": {
+            "$ref": "#/components/schemas/TaskRef"
+          },
+          "type": {
+            "type": "string",
+            "const": "finish_to_start",
+            "title": "Type",
+            "default": "finish_to_start"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "graph",
+              "event"
+            ],
+            "title": "Source"
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "declared",
+              "framework_trace",
+              "inferred_low_confidence"
+            ],
+            "title": "Provenance"
+          },
+          "constrains": {
+            "type": "boolean",
+            "title": "Constrains"
+          }
+        },
+        "type": "object",
+        "required": [
+          "upstream",
+          "downstream",
+          "source",
+          "provenance",
+          "constrains"
+        ],
+        "title": "WorkflowDependencyOut"
+      },
+      "WorkflowDetail": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowGraphOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowTaskState"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
+          "dependencies": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowDependencyOut"
+            },
+            "type": "array",
+            "title": "Dependencies"
+          },
+          "omitted_finished_tasks": {
+            "type": "integer",
+            "title": "Omitted Finished Tasks"
+          },
+          "latest_forecast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowForecastOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "name",
+          "graph",
+          "run",
+          "tasks",
+          "dependencies",
+          "omitted_finished_tasks",
+          "latest_forecast"
+        ],
+        "title": "WorkflowDetail"
+      },
+      "WorkflowForecastOut": {
+        "properties": {
+          "forecast_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast Id"
+          },
+          "target_type": {
+            "type": "string",
+            "const": "workflow",
+            "title": "Target Type",
+            "default": "workflow"
+          },
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "graph_revision": {
+            "type": "integer",
+            "title": "Graph Revision"
+          },
+          "predicted_finish_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Finish At"
+          },
+          "remaining_seconds": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Remaining Seconds"
+          },
+          "support": {
+            "type": "number",
+            "title": "Support",
+            "default": 0.0
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "insufficient_history",
+                  "unknown",
+                  "blocked",
+                  "finished"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Detail"
+          },
+          "limited_by": {
+            "items": {
+              "$ref": "#/components/schemas/LimitOut"
+            },
+            "type": "array",
+            "title": "Limited By",
+            "default": []
+          },
+          "actual_finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Finished At"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowTaskForecast"
+            },
+            "type": "array",
+            "title": "Tasks",
+            "default": []
+          },
+          "dependencies": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowDependencyOut"
+            },
+            "type": "array",
+            "title": "Dependencies",
+            "default": []
+          },
+          "omitted_finished_tasks": {
+            "type": "integer",
+            "title": "Omitted Finished Tasks",
+            "default": 0
+          },
+          "bottlenecks": {
+            "items": {
+              "$ref": "#/components/schemas/BottleneckOut"
+            },
+            "type": "array",
+            "title": "Bottlenecks",
+            "default": []
+          },
+          "critical_path": {
+            "$ref": "#/components/schemas/CriticalPathOut",
+            "default": {
+              "tasks": [],
+              "share": 0.0
+            }
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastChange"
+            },
+            "type": "array",
+            "title": "Changes",
+            "default": []
+          },
+          "affected_tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskRef"
+            },
+            "type": "array",
+            "title": "Affected Tasks",
+            "default": []
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreviousForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "p50_shift_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Shift Seconds"
+          },
+          "confidence_label": {
+            "type": "string",
+            "enum": [
+              "none",
+              "limited_history"
+            ],
+            "title": "Confidence Label",
+            "default": "none"
+          },
+          "confidence_reason": {
+            "type": "string",
+            "title": "Confidence Reason"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assumptions",
+            "default": []
+          },
+          "simulated_runs": {
+            "type": "integer",
+            "title": "Simulated Runs",
+            "default": 0
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "duration_method": {
+            "type": "string",
+            "title": "Duration Method"
+          },
+          "simulator_version": {
+            "type": "string",
+            "title": "Simulator Version"
+          },
+          "predictor_version": {
+            "type": "string",
+            "title": "Predictor Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "run_id",
+          "status",
+          "as_of",
+          "graph_revision",
+          "predicted_finish_at",
+          "remaining_seconds",
+          "confidence_reason",
+          "method",
+          "duration_method",
+          "simulator_version",
+          "predictor_version"
+        ],
+        "title": "WorkflowForecastOut",
+        "description": "When one run of a workflow completes, from simulated schedules of its remaining tasks.\n\n``pNN`` is the NN-th percentile of the simulated completion, not a sum of per-task\npercentiles. A quantile is null when it falls among schedules without a known time; without a\nknown median all are null and ``reason`` says why."
+      },
+      "WorkflowGraphIn": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/GraphTask"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Tasks",
+            "default": []
+          },
+          "dependencies": {
+            "items": {
+              "$ref": "#/components/schemas/GraphDependency"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Dependencies",
+            "default": []
+          },
+          "pools": {
+            "items": {
+              "$ref": "#/components/schemas/GraphPool"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Pools",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "WorkflowGraphIn",
+        "description": "The complete graph; it replaces the previous revision. A graph with pools but no tasks\nonly declares capacities."
+      },
+      "WorkflowGraphOut": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/GraphTask"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
+          "dependencies": {
+            "items": {
+              "$ref": "#/components/schemas/GraphDependency"
+            },
+            "type": "array",
+            "title": "Dependencies"
+          },
+          "pools": {
+            "items": {
+              "$ref": "#/components/schemas/GraphPool"
+            },
+            "type": "array",
+            "title": "Pools"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "name",
+          "revision",
+          "tasks",
+          "dependencies",
+          "pools",
+          "created_at"
+        ],
+        "title": "WorkflowGraphOut"
+      },
+      "WorkflowGraphPut": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/GraphTask"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
+          "dependencies": {
+            "items": {
+              "$ref": "#/components/schemas/GraphDependency"
+            },
+            "type": "array",
+            "title": "Dependencies"
+          },
+          "pools": {
+            "items": {
+              "$ref": "#/components/schemas/GraphPool"
+            },
+            "type": "array",
+            "title": "Pools"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "changed": {
+            "type": "boolean",
+            "title": "Changed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "name",
+          "revision",
+          "tasks",
+          "dependencies",
+          "pools",
+          "created_at",
+          "changed"
+        ],
+        "title": "WorkflowGraphPut"
+      },
+      "WorkflowOut": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "name",
+          "revision"
+        ],
+        "title": "WorkflowOut"
+      },
+      "WorkflowTaskForecast": {
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "task_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Key"
+          },
+          "planned": {
+            "type": "boolean",
+            "title": "Planned"
+          },
+          "target_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Type"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "parent_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Task Id"
+          },
+          "resource_pool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Pool"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "counts_towards_completion": {
+            "type": "boolean",
+            "title": "Counts Towards Completion"
+          },
+          "predicted_start_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Start At"
+          },
+          "predicted_finish_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Finish At"
+          },
+          "remaining_seconds": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Remaining Seconds"
+          },
+          "waiting_for": {
+            "items": {
+              "$ref": "#/components/schemas/UpstreamOut"
+            },
+            "type": "array",
+            "title": "Waiting For",
+            "default": []
+          },
+          "slot_wait_share": {
+            "type": "number",
+            "title": "Slot Wait Share",
+            "default": 0.0
+          },
+          "criticality": {
+            "type": "number",
+            "title": "Criticality",
+            "default": 0.0
+          },
+          "critical_seconds": {
+            "type": "number",
+            "title": "Critical Seconds",
+            "default": 0.0
+          },
+          "support": {
+            "type": "number",
+            "title": "Support",
+            "default": 0.0
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "insufficient_history",
+                  "unknown",
+                  "blocked",
+                  "finished"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Detail"
+          },
+          "limited_by": {
+            "items": {
+              "$ref": "#/components/schemas/LimitOut"
+            },
+            "type": "array",
+            "title": "Limited By",
+            "default": []
+          },
+          "effective_sample_size": {
+            "type": "number",
+            "title": "Effective Sample Size",
+            "default": 0.0
+          },
+          "cohort_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cohort Level"
+          }
+        },
+        "type": "object",
+        "required": [
+          "planned",
+          "target_type",
+          "status",
+          "attempt",
+          "agent_id",
+          "parent_task_id",
+          "resource_pool",
+          "started_at",
+          "finished_at",
+          "counts_towards_completion",
+          "predicted_start_at",
+          "predicted_finish_at",
+          "remaining_seconds"
+        ],
+        "title": "WorkflowTaskForecast"
+      },
+      "WorkflowTaskState": {
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "task_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Key"
+          },
+          "planned": {
+            "type": "boolean",
+            "title": "Planned"
+          },
+          "target_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Type"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "parent_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Task Id"
+          },
+          "resource_pool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Pool"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "counts_towards_completion": {
+            "type": "boolean",
+            "title": "Counts Towards Completion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "planned",
+          "target_type",
+          "status",
+          "attempt",
+          "agent_id",
+          "parent_task_id",
+          "resource_pool",
+          "started_at",
+          "finished_at",
+          "counts_towards_completion"
+        ],
+        "title": "WorkflowTaskState"
       }
     }
   }
