@@ -93,6 +93,17 @@ def test_watching_shares_snapshots_and_reading_makes_none(
     spread = v.call("GET", "/v1/runs/r/forecasts?limit=2&spread=true")["items"]
     assert spread == [run["items"][0], run["items"][2]]
 
+    # The whole run is scored once it has completed; its first forecast counts.
+    v.post(
+        ev("task_started", "b", "r", v.at, workflow_id="wf", **KIND),
+        ev("task_completed", "b", "r", v.at + 100, workflow_id="wf", **KIND),
+        ev("run_completed", "r.run", "r", v.at + 100, workflow_id="wf", status="completed"),
+    )
+    whole = v.call("GET", "/v1/metrics/calibration")["target_types"]["workflow"]
+    assert (whole["n_forecasts"], whole["n_scored"], whole["metrics"]["n"]) == (3, 1, 1)
+    assert list(whole["segments"]["workflow_id"]) == ["wf"]
+    assert v.call("GET", "/v1/runs/r/forecasts")["actual_finished_at"] is not None
+
 
 def test_a_refusal_is_not_stored_again_until_something_happens(
     db: Database, client: TestClient, workspace: MakeWs

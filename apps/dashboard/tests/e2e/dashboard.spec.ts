@@ -163,6 +163,8 @@ test("32 steps by keyboard and on a narrow screen", async ({ dashboard: page, se
   ).toBeVisible();
 
   await page.setViewportSize({ width: 380, height: 780 });
+  // Rows become blocks, but stay rows with a name for assistive technology.
+  await expect(row(page, /^review-backend/)).toContainText("Held up by a failed step");
   for (const path of [
     "",
     "workflows",
