@@ -55,6 +55,7 @@ class ContentScript {
       },
     });
     this.#overlay = new Overlay(document, {
+      onResize: () => this.#draw(),
       onDismiss: () => {
         this.#dismissed = this.#subject(this.#adapter.view());
         this.#draw();
@@ -231,6 +232,7 @@ class ContentScript {
             unrecognisedSince: view.unrecognisedSince,
           }),
       this.#settings.corner,
+      hidden ? null : this.#adapter.composerBox(),
     );
   }
 }

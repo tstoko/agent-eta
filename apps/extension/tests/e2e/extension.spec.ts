@@ -219,6 +219,17 @@ test("turning a site off and on again works in an open page", async ({ extension
   expect(await statuses(extension)).toEqual(["completed"]);
 });
 
+test("in a narrow window the panel leaves the message box free", async ({ extension }) => {
+  const chat = await extension.open(`${OLD_CHAT.claude}?turns=1`);
+  await chat.page.setViewportSize({ width: 520, height: 560 });
+  await chat.send(1_500);
+  await chat.send();
+  await expect.poll(async () => (await chat.panel()).elapsed).toMatch(/elapsed$/);
+  // Playwright refuses to click if anything lies on top of the button.
+  await chat.page.locator("#fake-main-button").click({ timeout: 5_000 });
+  await expect.poll(() => chat.headline()).toMatch(/^Stopped/);
+});
+
 test("the panel can be collapsed, hidden and reached with the keyboard", async ({ extension }) => {
   const chat = await extension.open(CHAT.claude);
   await chat.send();

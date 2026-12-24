@@ -4,6 +4,7 @@
  */
 import type { PanelView } from "../core/panel.ts";
 import type { PanelCorner } from "../storage/settings.ts";
+import { place, type Box } from "./placement.ts";
 
 const HOST = "agent-eta-panel";
 
@@ -25,9 +26,9 @@ const STYLE = `
   }
 }
 .panel[hidden] { display: none; }
-.bottom-right { right: 16px; bottom: 96px; }
-.top-right { right: 16px; top: 72px; }
-.bottom-left { left: 16px; bottom: 96px; }
+.bottom-right, .top-right { right: 16px; }
+.bottom-left { left: 16px; }
+.aside { visibility: hidden; }
 header { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .tone-quiet .dot, .tone-warning .dot { background: var(--warn); }
@@ -60,6 +61,8 @@ svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width:
 
 export interface OverlayEvents {
   onDismiss: () => void;
+  /** Folded or unfolded: it may need another place. */
+  onResize: () => void;
 }
 
 export class Overlay {
@@ -107,6 +110,7 @@ export class Overlay {
       fold.setAttribute("aria-expanded", String(!this.#collapsed));
       fold.setAttribute("aria-label", this.#collapsed ? "Expand Agent ETA" : "Collapse Agent ETA");
       this.#panel.classList.toggle("collapsed", this.#collapsed);
+      events.onResize();
     });
     const close = this.#button(
       "Hide Agent ETA until the next response",
@@ -138,7 +142,8 @@ export class Overlay {
     return button;
   }
 
-  show(view: PanelView | null, corner: PanelCorner): void {
+  /** `composer`: the message box, which the panel must leave free. */
+  show(view: PanelView | null, corner: PanelCorner, composer: Box | null): void {
     if (view === null) {
       this.#panel.hidden = true;
       this.#parts.said.textContent = "";
@@ -156,6 +161,15 @@ export class Overlay {
     setParagraphs(lines, view.lines);
     setParagraphs(notes, view.notes);
     setText(said, view.announcement);
+    this.#position(corner, composer);
+  }
+
+  #position(corner: PanelCorner, composer: Box | null): void {
+    const { innerWidth: width, innerHeight: height } = this.#document.defaultView ?? window;
+    const top = place(corner, this.#panel.getBoundingClientRect(), { width, height }, composer);
+    // Better no panel than one on the send button. It returns as soon as there is room.
+    this.#panel.classList.toggle("aside", top === null);
+    if (top !== null) this.#panel.style.top = `${Math.round(top)}px`;
   }
 
   remove(): void {

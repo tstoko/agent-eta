@@ -164,6 +164,26 @@ export class BrowserAdapter implements SourceAdapter {
     };
   }
 
+  /** Where the message box with its buttons is, so that nothing is put on top of it. */
+  composerBox(): Record<"left" | "top" | "right" | "bottom", number> | null {
+    const composer = this.#composer?.isConnected ? this.#composer : null;
+    if (!composer) return null;
+    // The buttons may be outside of the form, or there may be no form.
+    const buttons = (["send_control", "stop_control"] as const).flatMap((name) =>
+      findAll(this.#deps.document, this.site, name),
+    );
+    const boxes = [composer.closest("form, fieldset") ?? composer, ...buttons]
+      .map((element) => element.getBoundingClientRect())
+      .filter(({ width, height }) => width > 0 && height > 0);
+    if (boxes.length === 0) return null;
+    return {
+      left: Math.min(...boxes.map(({ left }) => left)),
+      top: Math.min(...boxes.map(({ top }) => top)),
+      right: Math.max(...boxes.map(({ right }) => right)),
+      bottom: Math.max(...boxes.map(({ bottom }) => bottom)),
+    };
+  }
+
   /** Structure of the page without any of its text. Only on the user's request. */
   capture(): Diagnostics | null {
     if (!this.#onChatPage) return null;
