@@ -1,6 +1,6 @@
 .PHONY: setup lint typecheck test check web-setup web-check extension extension-package extension-test dashboard dashboard-test migrate serve demo forecast-demo sdk-quickstart openapi up down \
 	five-agents five-agents-simulated workflow-load-smoke stream-load \
-	data-sources data-fixtures data-import-fixtures attribution
+	data-sources data-fixtures data-import-fixtures attribution capabilities
 
 # Workspace sources on PYTHONPATH: makes every command independent of editable-install .pth
 # files, which this uv version can leave flagged hidden on macOS (Python then skips them).
@@ -68,3 +68,7 @@ data-import-fixtures: migrate  ## import the committed metadata-only fixtures
 	$(RUN) eta-data import agenttrace --fixture tests/fixtures/sources/agenttrace
 attribution:
 	$(RUN) eta-data attribution
+
+# --- release ---
+capabilities:  ## rewrite the generated tables of docs/capabilities.md from the code
+	$(RUN) python infra/release/capabilities.py

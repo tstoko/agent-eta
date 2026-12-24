@@ -94,6 +94,7 @@ testpaths = [
   "packages/predictor/tests",
   "packages/workflow/tests",
   "services/api/tests",
+  "tests/release",
   "examples/demo_five_agents",
   "examples/integrations",
 ]
