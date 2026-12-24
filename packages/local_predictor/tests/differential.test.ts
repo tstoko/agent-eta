@@ -94,10 +94,9 @@ const OUTCOMES = ["completed", "stopped", "open", "not-an-outcome"];
 const REFUSALS: Record<string, [ErrorConstructor, RegExp]> = {
   ValueError: [
     Error,
-    /elapsedActiveSeconds must be >= 0|observationId must be unique|asOf must be/,
+    /elapsedActiveSeconds must be >= 0|observationId must be unique|asOf must be|maxCohortSize must be at least/,
   ],
   TypeError: [TypeError, /must be an integer/],
-  ZeroDivisionError: [RangeError, /shrinkageStrength 0/],
 };
 
 /** The same formula as `procedural` in the generator. */

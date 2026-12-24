@@ -352,7 +352,7 @@ def expected(
         )
         f = forecast(context, build(), PredictorConfig(**cfg))
         remaining = f.remaining(qs)
-    except (ValueError, TypeError, ZeroDivisionError) as error:
+    except (ValueError, TypeError) as error:
         return {"error": type(error).__name__}
     assert (f.method, f.predictor_version) == (METHOD, PREDICTOR_VERSION)
     return [
@@ -421,7 +421,7 @@ def procedural_cases(history: int, rows: list[Row]) -> list[Any]:
 
 
 def neighbour_without_speed(history: int) -> tuple[list[Row], list[Any]]:
-    """shrinkage_strength 0 with a neighbour of unmeasured speed: the engine divides 0 by 0."""
+    """shrinkage_strength 0 with a neighbour of unmeasured speed: half each, not 0 / 0."""
     rows = [
         [
             f"n{i}",
@@ -572,7 +572,6 @@ def check_coverage(doc: dict[str, Any]) -> Counter[str]:
         ),
         "error=ValueError",
         "error=TypeError",
-        "error=ZeroDivisionError",
         "with nearest models",
         "forecast with unsupported quantiles",
     ]

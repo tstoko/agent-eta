@@ -25,8 +25,9 @@ _LOGISTIC = 1.702
 
 def effective_sample_size(weights: Floats) -> float:
     """``sum(w)^2 / sum(w^2)``; 0 when there is no weight."""
-    square = float(np.sum(weights * weights))
-    return float(np.sum(weights)) ** 2 / square if square > 0 else 0.0
+    total, square = float(np.sum(weights)), float(np.sum(weights * weights))
+    # Not ``total ** 2``: the C library's ``pow`` is not always exactly ``total * total``.
+    return total * total / square if square > 0 else 0.0
 
 
 @dataclass(frozen=True)
@@ -69,10 +70,14 @@ def product_limit(
     completions and the still-unresolved tail. Without ``stopped`` this is Kaplan-Meier; without
     open executions it is the plain weighted distribution of completed durations.
 
-    At equal durations completions come first, then stops, then censorings.
+    At equal durations completions come first, then stops, then censorings. Executions so old or
+    different that their weight is zero are left out.
     """
     if stopped is None:
         stopped = np.zeros(len(durations), dtype=np.bool_)
+    counts = weights > 0
+    durations, completed, weights = durations[counts], completed[counts], weights[counts]
+    ids, stopped = ids[counts], stopped[counts]
     kind = np.where(completed, 0, np.where(stopped, 1, 2))
     order = np.lexsort((ids, kind, durations))
     d, k, w, i = durations[order], kind[order], weights[order], ids[order]

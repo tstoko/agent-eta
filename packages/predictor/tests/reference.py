@@ -135,6 +135,7 @@ def reference_forecast(case: dict[str, Any]) -> dict[str, Any]:
             ),
             key=lambda x: (x[0], x[1]),
         )
+        weighted = [x for x in weighted if x[2] > 0]
         if not any(kind == 0 for _, kind, _, _ in weighted):
             continue
         survival, done = 1.0, {}
@@ -150,7 +151,8 @@ def reference_forecast(case: dict[str, Any]) -> dict[str, Any]:
         return _abstain("insufficient_history", "no_completed_history")
 
     def ess(values: list[float]) -> float:
-        return sum(values) ** 2 / sum(v * v for v in values) if values else 0.0
+        total = sum(values)
+        return total * total / sum(v * v for v in values) if values else 0.0
 
     # 4. keep what outlasted `e` in every level, then share out between the levels
     def pool_after(
@@ -170,7 +172,7 @@ def reference_forecast(case: dict[str, Any]) -> dict[str, Any]:
             evidence = size
             if name == "nearest_model" and not by_speed:
                 evidence = min(evidence, cfg["shrinkage_strength"])
-            keep = evidence / (evidence + cfg["shrinkage_strength"])
+            keep = evidence / (evidence + cfg["shrinkage_strength"]) if evidence > 0 else 0.5
             if i == len(alive) - 1:
                 keep = 1.0
             for oid, (seconds, _, m) in kept.items():
@@ -222,7 +224,7 @@ def reference_forecast(case: dict[str, Any]) -> dict[str, Any]:
             else:
                 value = min(value, middle * math.exp(sigma * z))
         remaining[str(q)] = value
-    enough = [name for name, size in sizes if size >= cfg["min_effective_sample_size"]]
+    enough = [name for name, size in sizes if size >= cfg["min_effective_sample_size"] - 1e-9]
     return {
         "reason": None,
         "detail": None,

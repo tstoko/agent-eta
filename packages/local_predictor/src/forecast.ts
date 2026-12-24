@@ -75,7 +75,7 @@ export const forecast: ForecastFunction = (context, history, quantiles, override
   } else if (remainingQuantile(posterior, 0.5, config) === null) {
     detail = "median_beyond_supported_history";
   }
-  const supported = levels.find((l) => l.effectiveSampleSize >= minimum) ?? levels.at(-1);
+  const supported = levels.find((l) => l.effectiveSampleSize >= minimum - 1e-9) ?? levels.at(-1);
 
   return answer(
     {
@@ -205,17 +205,14 @@ function pool(
 
 /**
  * Each level keeps `n / (n + strength)` of what more specific levels left over; the broadest level
- * takes the rest.
+ * takes the rest. `n` is 0 only if it was limited to a strength of 0; half is then the limit of the
+ * formula.
  */
 function shrinkageShares(sizes: readonly number[], strength: number): number[] {
   let left = 1;
   return sizes.map((n, i) => {
     let keep = 1;
-    if (i < sizes.length - 1) {
-      // Python raises here too (a zero strength with a capped cohort gives 0 / 0).
-      if (n + strength === 0) throw new RangeError("shrinkageStrength 0 cannot weigh this cohort");
-      keep = n / (n + strength);
-    }
+    if (i < sizes.length - 1) keep = n > 0 ? n / (n + strength) : 0.5;
     const share = left * keep;
     left *= 1 - keep;
     return share;

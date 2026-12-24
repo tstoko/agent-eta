@@ -446,3 +446,44 @@ def test_neighbours_without_a_measured_speed_never_outweigh_broader_history() ->
     own = many(5, lambda i: 11.0 + i, model_id="new", numeric=size)
     known = shares(run(others + own, config, **unseen))
     assert known["nearest_model"] > 0.9 * (1 - known["exact_model"])
+
+
+# --- numerical edge cases (0.2.1) ----------------------------------------------------------------
+
+
+def test_a_cohort_exactly_at_the_minimum_is_reported() -> None:
+    """Five equal weights add up to 4.999999999999999 effective completions."""
+    own_run = [
+        obs(i, 100.0 + i, group="r1", available_at=NOW - timedelta(days=2)) for i in range(5)
+    ]
+    f = run([*own_run, *many(20, lambda i: 10.0 + i, start=5, model_id="other")], group="r1")
+    assert f.levels[0].level == "same_group"
+    assert f.levels[0].effective_sample_size == pytest.approx(5)
+    assert f.cohort_level == "same_group"
+
+
+def test_a_weight_that_underflows_to_zero_is_ignored() -> None:
+    config = replace(CFG, recency_half_life_days=1.0)
+    recent = many(12, lambda i: 10.0 + i)
+    for outcome in ("completed", "stopped", "open"):
+        ancient = obs(99, 5000.0, outcome=outcome, available_at=NOW - timedelta(days=1100))
+        assert median(run([*recent, ancient], config)) == pytest.approx(median(run(recent, config)))
+
+
+def test_no_shrinkage_with_neighbours_of_unmeasured_speed() -> None:
+    """Such neighbours get at most half of the share; that holds without shrinkage too."""
+    history = many(8, lambda i: 10.0 + i, model_id="beta", numeric={"input_tokens": 100.0})
+    f = run(
+        history,
+        replace(CFG, shrinkage_strength=0.0),
+        model_id="new",
+        provider=None,
+        numeric={"input_tokens": 100.0},
+    )
+    assert {e.level: e.share for e in f.levels} == {"nearest_model": 0.5, "target_type": 0.5}
+
+
+@pytest.mark.parametrize("size", [0, -1])
+def test_a_cohort_size_below_one_is_refused(size: int) -> None:
+    with pytest.raises(ValueError, match="max_cohort_size"):
+        replace(CFG, max_cohort_size=size)

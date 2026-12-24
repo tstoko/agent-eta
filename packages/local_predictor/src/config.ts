@@ -1,6 +1,6 @@
 import type { PredictorConfig } from "./types.ts";
 
-export const PREDICTOR_VERSION = "0.2.0";
+export const PREDICTOR_VERSION = "0.2.1";
 export const METHOD = "similarity_survival_v1";
 
 export const DEFAULT_CONFIG: Readonly<PredictorConfig> = Object.freeze({
@@ -33,7 +33,9 @@ export function resolveConfig(overrides: Partial<PredictorConfig> = {}): Predict
     if (typeof value !== expected) throw new TypeError(`${name} must be a ${expected}`);
     resolved[name] = value;
   }
-  return resolved as unknown as PredictorConfig;
+  const config = resolved as unknown as PredictorConfig;
+  if (config.maxCohortSize < 1) throw new RangeError("maxCohortSize must be at least 1");
+  return config;
 }
 
 /** Sizes are used to cut lists, which only a whole number can do. */

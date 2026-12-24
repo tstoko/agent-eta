@@ -359,6 +359,7 @@ describe("invalid input", () => {
 
   test.each([
     [{ maxCohortSize: 2.5 }, "maxCohortSize must be an integer"],
+    [{ maxCohortSize: 0 }, "maxCohortSize must be at least 1"],
     [{ nearestModels: 1.5 }, "nearestModels must be an integer"],
     [{ temperature: null }, "temperature must be a number"],
     [{ temperature: "1" }, "temperature must be a number"],

@@ -1,4 +1,4 @@
-# Predictor algorithm (`similarity_survival_v1`, version 0.2.0)
+# Predictor algorithm (`similarity_survival_v1`, version 0.2.1)
 
 Exact specification of `packages/predictor` (`eta_predictor`). A port (for example the TypeScript
 predictor in M4) is equivalent when it reproduces every case in
@@ -56,8 +56,8 @@ Accordingly, past executions have one of three outcomes:
    mean absolute gap between the task's `log1p(feature)` and the candidate's median `log1p(feature)`.
    If the task's own model has `min_model_observations` completions, its speed is **measured**, and
    the gap between median `log(duration)` is averaged in. Gaps are capped at `max_numeric_distance`,
-   which is also the gap of a missing value. With no measurable gap there is no neighbour. Ties break
-   by model id.
+   which is also the gap of a missing value. With no measurable gap there is no neighbour. Equal
+   computed distances are ordered by model id.
 4. **Weights** within every cohort: `w = exp(-D / temperature) * 0.5^(age_days / half_life)`.
    `D` adds two parts and uses only features known for the task:
    - numeric: `numeric_weight * sqrt(mean(d²))` with
@@ -115,6 +115,16 @@ category 2, model 1, provider 0.5, other categorical 0.5.
 They were chosen by hand before the first evaluation. `max_cohort_size` was raised from 2000 in 0.2.0. All
 changes since 0.1.0 were chosen on splits inside the training period, see
 [`evaluations/predictor_quality`](evaluations/predictor_quality/FINDINGS.md).
+
+## Changes in 0.2.1
+
+Numerical edge cases only; found by the TypeScript port. The evaluations were run with 0.2.0.
+
+- `cohort_level` compares `n_eff` with the minimum with the same tolerance (1e-9) as the refusals. Before, five
+  equal weights could add up to 4.999999999999999 and their cohort went unreported.
+- Executions whose weight underflows to zero are left out. One of them could turn a forecast into a refusal.
+- With `shrinkage_strength` 0, neighbours without a measured speed get half of the share instead of a division by zero.
+- `max_cohort_size` below 1 is refused. 0 used to mean "everything".
 
 ## Changes in 0.2.0
 

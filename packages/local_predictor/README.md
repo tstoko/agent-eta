@@ -1,6 +1,6 @@
 # @agent-eta/local-predictor
 
-The duration predictor of [`eta_predictor`](../predictor) 0.2.0 (`similarity_survival_v1`) in
+The duration predictor of [`eta_predictor`](../predictor) 0.2.1 (`similarity_survival_v1`) in
 TypeScript, so that the browser extension can forecast on the device, from locally collected
 history, without an account or a server. The algorithm is specified in
 [`docs/predictor.md`](../../docs/predictor.md); the public types are in
@@ -25,8 +25,7 @@ const { remaining, reason, detail, cohortLevel } = forecast(context, history, [0
 - **Settings** override `DEFAULT_CONFIG` key by key.
 - **Errors** are thrown for input the Python engine also refuses: a negative elapsed time, two
   usable observations with one id, a time that is not a finite number, a misspelt or mistyped
-  setting, a fractional cohort size, and `shrinkageStrength: 0` with a neighbour model of unmeasured
-  speed. Observations whose duration is not finite and positive are ignored.
+  setting, and a cohort size that is fractional or below 1. Observations whose duration is not finite and positive are ignored.
 
 The history is read and sorted on every call. One forecast over 5,000 observations took 12 to 17 ms
 (median, Node 26, Apple M2), against 12 to 17 ms for the Python engine on the same histories:
@@ -77,10 +76,6 @@ DIFFERENTIAL_FIXTURE=/tmp/differential.json npm test -w @agent-eta/local-predict
   one unit in the last place, and `numpy.interp` uses a fused multiply-add on arm64. The largest
   relative difference seen was 7.5e-12. A remaining time that is tiny next to the elapsed time
   (microseconds after minutes) loses precision to cancellation in both engines.
-- **`cohortLevel` exactly at the minimum.** The level is chosen with `nEff >= minimum`, without a
-  tolerance, and Python computes `sum ** 2` with the C library's `pow`, which on macOS is not always
-  `x * x`. A single completion can then count as 0.9999999999999999 in Python and 1 here. Seen only
-  with `minEffectiveSampleSize: 1`: 2 of about 145,000 randomised cases. No number is affected.
 - **Python on other machines** has its own C library and numpy build, and the same kind of
   last-digit differences.
 - **Invalid settings** of the wrong type are refused at once here; Python fails when it first uses

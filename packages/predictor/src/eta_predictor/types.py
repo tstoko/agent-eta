@@ -10,7 +10,7 @@ from typing import Final, Literal
 
 from eta_predictor.distribution import DurationDistribution
 
-PREDICTOR_VERSION: Final = "0.2.0"
+PREDICTOR_VERSION: Final = "0.2.1"
 METHOD: Final = "similarity_survival_v1"
 
 Outcome = Literal["completed", "stopped", "open"]
@@ -93,6 +93,10 @@ class PredictorConfig:
     min_numeric_scale: float = 0.25
     #: Enables the cross-source ``global`` level. Off: strata stay separate.
     pool_strata: bool = False
+
+    def __post_init__(self) -> None:
+        if self.max_cohort_size < 1:
+            raise ValueError("max_cohort_size must be at least 1")
 
 
 @dataclass(frozen=True)

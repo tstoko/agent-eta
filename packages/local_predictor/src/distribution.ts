@@ -30,7 +30,8 @@ export interface ProductLimit {
 /**
  * Weighted Aalen-Johansen estimate of completion times, conditional on completing. A stopped
  * execution is a competing end: it uses up survival but adds no duration. An open one leaves the
- * risk set without an event. At equal durations completions come first, then stops.
+ * risk set without an event. At equal durations completions come first, then stops. Executions so
+ * old or different that their weight is zero are left out.
  */
 export function productLimit(
   rows: readonly number[],
@@ -38,6 +39,7 @@ export function productLimit(
   weights: Float64Array,
 ): ProductLimit {
   const sorted = rows
+    .filter((id) => (weights[id] as number) > 0)
     .map((id) => {
       const row = visible[id] as Row;
       const kind = row.completed ? 0 : row.stopped ? 1 : 2;

@@ -81,7 +81,7 @@ class PreparedForecast:
             detail = "elapsed_exceeds_supported_history"
         elif posterior.remaining_quantile(0.5) is None:
             detail = "median_beyond_supported_history"
-        supported = [e.level for e in levels if e.effective_sample_size >= minimum]
+        supported = [e.level for e in levels if e.effective_sample_size >= minimum - 1e-9]
         return Forecast(
             distribution=None if detail else posterior,
             reason="insufficient_history" if detail else None,
@@ -220,10 +220,11 @@ def _counts(h: History, rows: Ints) -> dict[str, int]:
 
 def _shrinkage_shares(sizes: list[float], strength: float) -> list[float]:
     """Each level keeps ``n / (n + strength)`` of what more specific levels left over; the
-    broadest level takes the rest."""
+    broadest level takes the rest. ``n`` is 0 only if it was limited to a strength of 0; half is
+    then the limit of the formula."""
     shares, left = [], 1.0
     for i, n in enumerate(sizes):
-        keep = 1.0 if i == len(sizes) - 1 else n / (n + strength)
+        keep = 1.0 if i == len(sizes) - 1 else n / (n + strength) if n > 0 else 0.5
         shares.append(left * keep)
         left *= 1.0 - keep
     return shares
