@@ -95,6 +95,7 @@ testpaths = [
   "packages/workflow/tests",
   "services/api/tests",
   "examples/demo_five_agents",
+  "examples/integrations",
 ]
 # Explicit src paths keep tests working even if editable-install .pth files are skipped
 # (macOS can flag them hidden; see README).
@@ -109,5 +110,6 @@ pythonpath = [
   "packages/workflow/src",
   "services/api/src",
   "packages/py_sdk/tests",  # the stub backend, also used by the integrations' tests
+  "examples/integrations",
 ]
 addopts = "-q"

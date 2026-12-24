@@ -80,12 +80,21 @@ CAPABILITIES = Capabilities(
 
 
 @dataclass
+class _Paused:
+    """A task waiting for approval, as it was first described."""
+
+    task_id: str
+    category: str | None
+    task_key: str | None
+
+
+@dataclass
 class _Run:
     workflow_id: str | None
     handling: BaseException | None = None
     ended: bool = False
-    #: ``(kind, name)`` -> ids of the tasks paused for approval, oldest first.
-    waiting: dict[tuple[str, str], list[str]] = field(default_factory=dict)
+    #: ``_match(kind, name)`` -> the tasks paused for approval, oldest first.
+    waiting: dict[tuple[str, str], list[_Paused]] = field(default_factory=dict)
 
 
 @dataclass
@@ -257,7 +266,7 @@ class EtaTracingProcessor(TracingProcessor):
             self._describe(node, "tool_call", tool[:100], agent_id=agent_id)
             node.attributes["tool_name"] = tool
             # A paused tool that runs again (an agent used as a tool) gets no tool-start call.
-            resumed = (kind, node.name) in self._run(run_id).waiting
+            resumed = _match(kind, node.name) in self._run(run_id).waiting
             if agent is not None and agent.runner_agent and not resumed:
                 return  # starts when the runner says so; see on_local_tool_start
         else:
@@ -272,11 +281,15 @@ class EtaTracingProcessor(TracingProcessor):
 
     def _start_task(self, node: _Node, at: str | None) -> None:
         run = self._run(node.run_id)
-        if paused := run.waiting.get((node.kind, node.name)):
+        key = _match(node.kind, node.name)
+        if paused := run.waiting.get(key):
             # Resumed after approval: the same task goes on, and the pause is not its work.
-            node.task_id = paused.pop(0)
+            task = paused.pop(0)
+            node.task_id = task.task_id
+            node.fields["task_category"] = task.category
+            node.attributes["task_key"] = task.task_key
             if not paused:
-                del run.waiting[node.kind, node.name]
+                del run.waiting[key]
         node.started = True
         self._emit(node, run, "task_started", at)
 
@@ -301,7 +314,10 @@ class EtaTracingProcessor(TracingProcessor):
         if node.kind in ("generation", "response"):
             self._read_model(node, span.span_data)
         if outcome == "completed" and node.pending:
-            run.waiting.setdefault((node.kind, node.name), []).append(node.task_id)
+            paused = _Paused(
+                node.task_id, node.fields.get("task_category"), node.attributes.get("task_key")
+            )
+            run.waiting.setdefault(_match(node.kind, node.name), []).append(paused)
             for around in self._chain(node.parent_span_id):
                 around.pending = True
             self._emit(node, run, "task_waiting", _iso(span.ended_at))
@@ -373,6 +389,11 @@ class EtaTracingProcessor(TracingProcessor):
                 **fields,
             )
         )
+
+
+def _match(kind: str, name: str) -> tuple[str, str]:
+    """What a resumed span is recognised by. The SDK can rename a resumed runner span."""
+    return kind, "" if kind == "task" else name
 
 
 def _run_id(trace_id: str) -> str:

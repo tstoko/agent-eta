@@ -497,6 +497,32 @@ def test_an_agent_tool_paused_for_approval_finishes_when_resumed(calls: int) -> 
             assert state.active_duration_seconds < 0.25 and state.waiting_seconds >= 0.3
 
 
+def test_a_run_paused_inside_your_own_trace_resumes_outside_it() -> None:
+    """The SDK then names the resumed runner span after the trace, not as it did at first."""
+    agent = Agent(name="a", tools=[guarded], model=FakeModel([call("guarded")], say()))
+
+    async def first() -> Any:
+        with trace("mine"):
+            return await Runner.run(agent, "p")
+
+    with recording() as rec:
+        result = asyncio.run(first())
+        paused = rec.tasks()["user_defined:Agent workflow"].task_id
+        state = result.to_state()
+        state.approve(result.interruptions[0])
+        asyncio.run(Runner.run(agent, state))
+        statuses = rec.statuses()
+        assert statuses == {
+            "user_defined:Agent workflow": "completed",
+            "agent_run:a": "completed",
+            "model_call:a": "completed",
+            "model_call:a'": "completed",
+            "tool_call:guarded": "completed",
+        }
+        assert rec.tasks()["user_defined:Agent workflow"].task_id == paused
+        assert rec.run_status() == "completed"
+
+
 def test_a_resumed_run_that_then_fails_is_failed() -> None:
     agent = Agent(
         name="a", tools=[guarded], model=FakeModel([call("guarded")], RuntimeError(SECRET))
