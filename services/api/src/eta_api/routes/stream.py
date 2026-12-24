@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from starlette.types import Receive, Send
 from starlette.types import Scope as AsgiScope
 
-from eta_api.auth import PrincipalDep
+from eta_api.auth import Reader
 from eta_api.changes import (
     ChangesOut,
     Scope,
@@ -103,7 +103,7 @@ class EventStream(StreamingResponse):
     },
 )
 async def get_stream(
-    principal: PrincipalDep,
+    principal: Reader,
     db: DbDep,
     feed: FeedDep,
     workflow_id: WorkflowQuery = None,
@@ -134,7 +134,7 @@ async def get_stream(
 
 @router.get("/changes", response_model=ChangesOut, responses=NOT_FOUND)
 def get_changes(
-    principal: PrincipalDep,
+    principal: Reader,
     session: Annotated[Session, Depends(get_session)],
     db: DbDep,
     since: Annotated[

@@ -39,7 +39,15 @@ class Settings(BaseSettings):
     stream_max_per_workspace: Annotated[int, Field(ge=1)] = 200
     #: Built dashboard to serve under /dashboard/. Default: the one built in this repository.
     dashboard_dir: Path | None = None
-    log_level: str = "INFO"
+    #: Requests per minute and key, and as many at once after a pause. Counted per server process.
+    #: 0 switches the limit off. There is none in local mode.
+    rate_limit_per_minute: Annotated[int, Field(ge=0)] = 1200
+    #: Failed attempts to authenticate per minute and client address, counted in the same way.
+    auth_failures_per_minute: Annotated[int, Field(ge=0)] = 30
+    #: How often one of the server processes deletes what is past its retention period. 0 switches
+    #: it off; then ``eta-api retention run`` has to be started by something else.
+    retention_interval_seconds: Annotated[float, Field(ge=0)] = 3600.0
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 
 @lru_cache

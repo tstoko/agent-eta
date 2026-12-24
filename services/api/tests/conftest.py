@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from eta_api.auth import create_api_key
+from eta_api.auth import create_api_key, parse_scopes
 from eta_api.cli import alembic_config, migrate
 from eta_api.config import Settings
 from eta_api.db import Database
@@ -25,6 +25,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 TABLES = [
+    "maintenance_leases",
     "workflow_forecasts",
     "workflow_graphs",
     "workflows",
@@ -60,9 +61,13 @@ def db(database_url: str) -> Iterator[Database]:
 
 
 def make_client(
-    db: Database, auth_mode: str = "api_key", host: str = "127.0.0.1", now: datetime | None = None
+    db: Database,
+    auth_mode: str = "api_key",
+    host: str = "127.0.0.1",
+    now: datetime | None = None,
+    **settings_: Any,
 ) -> TestClient:
-    settings = Settings(database_url=db.url, auth_mode=auth_mode)  # type: ignore[arg-type]
+    settings = Settings(database_url=db.url, auth_mode=auth_mode, **settings_)  # type: ignore[arg-type]
     app = create_app(settings, db)
     if now is not None:
         app.dependency_overrides[get_now] = lambda: now
@@ -89,6 +94,22 @@ def workspace(db: Database) -> Callable[[str], dict[str, str]]:
         return {"Authorization": f"Bearer {raw}"}
 
     return _make
+
+
+def key_for(
+    db: Database,
+    workspace_id: str,
+    scopes: str = "ingest read admin",
+    expires_at: datetime | None = None,
+) -> dict[str, str]:
+    """Headers with another key of a workspace; creates the workspace if needed."""
+    with db.sessionmaker() as s:
+        if s.get(Workspace, workspace_id) is None:
+            s.add(Workspace(id=workspace_id, name=workspace_id))
+            s.flush()
+        raw = create_api_key(s, workspace_id, "test", parse_scopes(scopes), expires_at)
+        s.commit()
+    return {"Authorization": f"Bearer {raw}"}
 
 
 _ids = count(1)

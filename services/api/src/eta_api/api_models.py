@@ -22,7 +22,10 @@ class IngestResponse(BaseModel):
     workspace_id: str
     accepted: int
     duplicates: int
+    #: Not stored: the ``event_id`` was used for something else, or the run was deleted.
     conflicts: int
+    #: Those of the conflicts whose run was deleted. They must not be sent again.
+    discarded: int = 0
     items: list[IngestItem]
 
 
@@ -126,6 +129,8 @@ class SessionOut(BaseModel):
     workspace_id: str
     workspace_name: str
     auth_mode: Literal["local", "api_key"]
+    #: What the key may do. In local mode everything.
+    scopes: list[Literal["ingest", "read", "admin"]]
     server_version: str
     as_of: datetime
 
@@ -617,3 +622,88 @@ class WorkflowList(BaseModel):
     offset: int
     total: int
     as_of: datetime
+
+
+# --- M6: data control ----------------------------------------------------------------------------
+
+#: Ten years.
+MAX_DAYS = 3650
+
+
+class StoredData(BaseModel):
+    workspace_id: str
+    as_of: datetime
+    runs: int
+    tasks: int
+    events: int
+    #: Declared workflows.
+    workflows: int
+    task_forecasts: int
+    workflow_forecasts: int
+    #: Digests of runs that were deleted by hand, kept so that they do not come back.
+    deleted_runs: int
+    #: When the run that has been quiet for longest last received an event.
+    oldest_run_at: datetime | None
+
+
+class DeletedRunOut(BaseModel):
+    """What was deleted."""
+
+    run_id: str
+    runs: int
+    tasks: int
+    events: int
+    task_forecasts: int
+    workflow_forecasts: int
+    #: Forecasts of other runs that named one of its tasks.
+    forecasts_of_other_runs: int
+    #: Other runs whose own events name one of its tasks. Those events belong to them and stay.
+    runs_still_naming_it: int
+
+
+class RetentionIn(BaseModel):
+    """Both periods, in days. ``null``: keep until somebody deletes it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_days: Annotated[int, Field(ge=1, le=MAX_DAYS)] | None
+    forecast_days: Annotated[int, Field(ge=1, le=MAX_DAYS)] | None
+
+
+class RetentionOut(BaseModel):
+    #: Runs with their events, tasks and forecasts, since the last event received.
+    run_days: int | None
+    #: Forecasts, since they were made.
+    forecast_days: int | None
+    #: ``null`` if nobody has set anything.
+    updated_at: datetime | None
+    #: ``null``: this server does not check by itself.
+    checked_every_seconds: float | None
+    last_checked_at: datetime | None
+
+
+class RetentionPreview(BaseModel):
+    runs: int
+    events: int
+    #: Forecasts past their own period; those deleted with a run are not counted.
+    forecasts: int
+    #: Runs past the period that are kept because no end was reported.
+    open_runs_kept: int
+
+
+class SharedTrainingIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    allowed: bool
+    #: The version that was read. Needed to agree, not to withdraw.
+    statement_version: Annotated[str, StringConstraints(max_length=32)] | None = None
+
+
+class SharedTrainingOut(BaseModel):
+    allowed: bool
+    decided_at: datetime | None
+    #: What agreeing would mean.
+    statement: str
+    statement_version: str
+    #: Whether this version of the server uses the permission for anything.
+    in_use: Literal[False]

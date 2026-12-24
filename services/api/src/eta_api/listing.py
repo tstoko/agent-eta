@@ -34,8 +34,9 @@ from eta_api.api_models import (
     TaskForecastHistory,
     WorkflowListItem,
 )
-from eta_api.changes import current_seq
+from eta_api.changes import current_deletion_seq, current_seq
 from eta_api.config import Settings
+from eta_api.erasure import hold_runs
 from eta_api.forecasting import (
     ONE_AT_A_TIME,
     STORED_QUANTILES,
@@ -118,6 +119,7 @@ class RunsOf:
                 .execution_options(populate_existing=True)
             )
         }
+        self._deletion_seq = current_deletion_seq(session, workspace_id)
         self._graphs: dict[str, Graph | None] = {}
 
     def graph(self, run: Run) -> Graph | None:
@@ -130,12 +132,12 @@ class RunsOf:
 
     def knows(self, task: Task, seq: int | None) -> bool:
         """Whether a forecast made at change number ``seq`` knew everything that matters now."""
-        if seq is None:
+        run = self.runs.get(task.run_id)
+        if seq is None or run is None:  # no run: deleted a moment ago
             return False
-        if task.status == "running":  # depends on nothing but itself
-            return task.change_seq <= seq
-        run = self.runs[task.run_id]
-        return is_current(seq, run, self.graph(run))
+        if task.status == "running":  # depends on nothing but itself, and history
+            return max(task.change_seq, self._deletion_seq) <= seq
+        return is_current(seq, run, self.graph(run), self._deletion_seq)
 
 
 def _can_be_forecast(task: Task) -> bool:
@@ -150,7 +152,9 @@ def blockers(session: Session, tasks: Sequence[Task], runs: RunsOf) -> dict[str,
             held[task.run_id].append(task)
     out: dict[str, list[BlockerOut]] = {}
     for run_id, members in held.items():
-        run = runs.runs[run_id]
+        run = runs.runs.get(run_id)
+        if run is None:  # deleted a moment ago
+            continue
         plan = build_plan(session, run, runs.graph(run))
         for task in members:
             out[task.task_id] = [
@@ -356,6 +360,7 @@ def refresh_task_forecasts(
             )
 
         missing = [t for t in tasks if _can_be_forecast(t) and not usable(t)]
+        missing.sort(key=lambda t: (t.run_id, t.task_id))  # the order in which runs are held
         return tasks, runs, {i: f for i, (f, _) in stored.items()}, missing
 
     _, _, stored, missing = load()
@@ -371,7 +376,9 @@ def refresh_task_forecasts(
             return stored, 0
         whole_runs: set[str] = set()
         for task in missing:
-            run = runs.runs[task.run_id]
+            run = runs.runs.get(task.run_id)
+            if run is None or not hold_runs(session, workspace_id, [task.run_id]):
+                continue  # deleted a moment ago
             if task.status != "running" and run.workflow_id is not None:
                 if run.run_id not in whole_runs and run.status not in _TERMINAL:
                     whole_runs.add(run.run_id)
@@ -586,6 +593,7 @@ def list_workflows(
         )
     }
     open_ids = [r.run_id for r in latest.values() if r.status not in _TERMINAL]
+    deletion_seq = current_deletion_seq(session, workspace_id)
     f = WorkflowForecast
     newest = (
         select(func.max(f.id))
@@ -614,7 +622,7 @@ def list_workflows(
         row = forecasts.get(run.run_id) if run is not None else None
         current = None
         if row is not None and run is not None:
-            seq = max(run.change_seq, workflow.change_seq if workflow else 0)
+            seq = max(run.change_seq, workflow.change_seq if workflow else 0, deletion_seq)
             known_since = row.state_seq is not None and seq <= row.state_seq
             current = CurrentWorkflowForecast.model_validate(
                 _summary(row) | {"up_to_date": known_since}

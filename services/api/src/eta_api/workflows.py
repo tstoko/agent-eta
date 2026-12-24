@@ -35,7 +35,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from eta_api.api_models import WorkflowForecastOut
-from eta_api.changes import current_seq
+from eta_api.changes import current_deletion_seq, current_seq
 from eta_api.forecasting import (
     FALLBACK_NOTES,
     STORED_QUANTILES,
@@ -484,7 +484,8 @@ def schedule_task(
     if task.status not in _AWAITING:
         return None
     run = session.get(Run, (task.workspace_id, task.run_id), populate_existing=True)
-    assert run is not None
+    if run is None:  # deleted a moment ago
+        return None
     plan = build_plan(session, run, load_graph(session, task.workspace_id, run.workflow_id))
     node = plan.nodes.get(task.task_id)
     if not plan.has_graph or node is None:
@@ -576,9 +577,12 @@ def latest_forecast(session: Session, run: Run) -> WorkflowForecast | None:
     ).first()
 
 
-def is_current(seq: int | None, run: Run, graph: Graph | None) -> bool:
-    """Whether nothing was reported about the run or its graph since number ``seq``."""
-    return seq is not None and max(run.change_seq, graph.change_seq if graph else 0) <= seq
+def is_current(seq: int | None, run: Run, graph: Graph | None, deletion_seq: int) -> bool:
+    """Whether nothing was reported about the run or its graph since number ``seq``, and nothing
+    deleted from the workspace that the forecast may have used as history."""
+    if seq is None:
+        return False
+    return max(run.change_seq, graph.change_seq if graph else 0, deletion_seq) <= seq
 
 
 def still_refused(median: float | None, seq: int | None, workspace_seq: int) -> bool:
@@ -608,7 +612,9 @@ def reusable_forecast(
     stored = latest_forecast(session, run)
     if (
         stored is None
-        or not is_current(stored.state_seq, run, graph)
+        or not is_current(
+            stored.state_seq, run, graph, current_deletion_seq(session, run.workspace_id)
+        )
         or not (
             is_recent(stored.generated_at, now, max_age_seconds)
             or still_refused(

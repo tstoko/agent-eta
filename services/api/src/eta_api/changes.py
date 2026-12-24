@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import ColumnElement, select, update
 from sqlalchemy.orm import Session
 
+from eta_api.auth import key_is_valid
 from eta_api.config import Settings
 from eta_api.db import Database, utcnow
 from eta_api.models import ApiKey, Run, Task, Workflow, Workspace
@@ -74,7 +75,7 @@ class ChangesOut(BaseModel):
     runs: list[ChangedRun] = []
     tasks: list[ChangedTask] = []
     workflows: list[ChangedWorkflow] = []
-    #: Too much to name, or unknown: load everything again.
+    #: Too much to name, something was deleted, or unknown: load everything again.
     truncated: bool = False
 
 
@@ -85,14 +86,20 @@ def record_change(
     run_ids: Collection[str] = (),
     task_ids: Collection[str] = (),
     workflow_ids: Collection[str] = (),
+    deletion: bool = False,
 ) -> None:
     """Number this transaction's changes. Must be the last thing before the commit: other
-    writers of the workspace wait from here until then."""
+    writers of the workspace wait from here until then.
+
+    ``deletion``: something is gone. Clients are then told to load everything again, because rows
+    that no longer exist cannot be named to one that resumes later.
+    """
     session.flush()
+    number = Workspace.change_seq + 1
     seq = session.scalar(
         update(Workspace)
         .where(Workspace.id == workspace_id)
-        .values(change_seq=Workspace.change_seq + 1)
+        .values(change_seq=number, **({"deletion_seq": number} if deletion else {}))
         .returning(Workspace.change_seq)
         .execution_options(synchronize_session=False)
     )
@@ -150,6 +157,12 @@ def current_seq(session: Session, workspace_id: str) -> int:
     return session.scalar(select(Workspace.change_seq).where(Workspace.id == workspace_id)) or 0
 
 
+def current_deletion_seq(session: Session, workspace_id: str) -> int:
+    """Number of the last deletion. A forecast from before may rest on what is gone."""
+    found = select(Workspace.deletion_seq).where(Workspace.id == workspace_id)
+    return session.scalar(found) or 0
+
+
 def read_changes(session: Session, workspace_id: str, since: int) -> ChangesOut:
     """Everything that changed after ``since``, in its present state."""
     # The number first: rows committed while the others are read are then delivered twice, not
@@ -158,6 +171,8 @@ def read_changes(session: Session, workspace_id: str, since: int) -> ChangesOut:
     out = ChangesOut(seq=max(seq, since), as_of=utcnow())
     if seq <= since:
         return out
+    if current_deletion_seq(session, workspace_id) > since:
+        return out.model_copy(update={"truncated": True})
 
     def rows(model: Any, *columns: Any) -> list[Any]:
         newer: ColumnElement[bool] = model.change_seq > since
@@ -400,7 +415,7 @@ class ChangeFeed:
             try:
                 found: _Findings = await self._read(self._look, dict(self._seen), keys, due)
             except Exception:
-                log.exception("cannot read changes; closing %d stream(s)", len(self))
+                log.exception("cannot read changes; closing all streams")
                 self._close_all(self._subscriptions, "database_unavailable")
                 return
             self._read_ok_at = time.monotonic()
@@ -432,7 +447,7 @@ class ChangeFeed:
             # Also before anything is sent: a revoked key gets no further data.
             if keys and (check_keys or changes):
                 valid = session.scalars(
-                    select(ApiKey.id).where(ApiKey.id.in_(keys), ApiKey.revoked_at.is_(None))
+                    select(ApiKey.id).where(ApiKey.id.in_(keys), *key_is_valid(utcnow()))
                 )
                 revoked = keys - set(valid)
         return _Findings(changes, seen.keys() - now.keys(), revoked)

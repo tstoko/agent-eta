@@ -15,9 +15,10 @@ from eta_api.api_models import (
     TaskForecastOut,
     TaskForecastRequest,
 )
-from eta_api.auth import PrincipalDep
+from eta_api.auth import Reader
 from eta_api.config import Settings
 from eta_api.deps import get_now, get_session, settings_dep
+from eta_api.erasure import hold_runs
 from eta_api.forecasting import (
     ONE_AT_A_TIME,
     Histories,
@@ -71,7 +72,7 @@ def parse_quantiles(
 )
 def get_task_forecast(
     task_id: str,
-    principal: PrincipalDep,
+    principal: Reader,
     session: SessionDep,
     settings: Annotated[Settings, Depends(settings_dep)],
     quantiles: Annotated[list[float], Depends(parse_quantiles)],
@@ -85,7 +86,7 @@ def get_task_forecast(
     with ONE_AT_A_TIME:  # read the state only once it is this request's turn
         histories = Histories(session, principal.workspace_id, now, settings)
         task = session.get(Task, (principal.workspace_id, task_id))
-        if task is None:
+        if task is None or not hold_runs(session, principal.workspace_id, [task.run_id]):
             raise HTTPException(status.HTTP_404_NOT_FOUND, f"task {task_id!r} not found")
         schedule = schedule_task(session, task, quantiles, now, histories)
         result = forecast_task(session, task, quantiles, now, histories, schedule)
@@ -100,7 +101,7 @@ def get_task_forecast(
 )
 def refresh_forecasts(
     body: TaskForecastRequest,
-    principal: PrincipalDep,
+    principal: Reader,
     session: SessionDep,
     settings: Annotated[Settings, Depends(settings_dep)],
     now: Annotated[datetime, Depends(get_now)],
@@ -127,7 +128,7 @@ def refresh_forecasts(
 )
 def get_task_forecasts(
     task_id: str,
-    principal: PrincipalDep,
+    principal: Reader,
     session: SessionDep,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -151,7 +152,7 @@ def get_task_forecasts(
 )
 def get_run_forecasts(
     run_id: str,
-    principal: PrincipalDep,
+    principal: Reader,
     session: SessionDep,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -167,7 +168,7 @@ def get_run_forecasts(
 
 @router.get("/metrics/calibration", response_model=CalibrationOut)
 def get_calibration(
-    principal: PrincipalDep,
+    principal: Reader,
     session: SessionDep,
     target_type: str | None = None,
     source_type: str | None = None,

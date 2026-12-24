@@ -18,9 +18,10 @@ from eta_api.api_models import (
     WorkflowList,
     WorkflowOut,
 )
-from eta_api.auth import PrincipalDep
+from eta_api.auth import Reader, Reporter
 from eta_api.config import Settings
 from eta_api.deps import FeedDep, get_now, get_session, settings_dep
+from eta_api.erasure import hold_runs
 from eta_api.forecasting import ONE_AT_A_TIME, Histories
 from eta_api.graphs import (
     Graph,
@@ -86,7 +87,7 @@ def _locate(
 
 @router.get("", response_model=WorkflowList, responses={401: NOT_FOUND[401]})
 def get_workflows(
-    principal: PrincipalDep,
+    principal: Reader,
     session: SessionDep,
     now: Annotated[datetime, Depends(get_now)],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
@@ -105,7 +106,7 @@ def get_workflows(
     responses={401: NOT_FOUND[401], 409: {"description": "The workflow already exists"}},
 )
 def post_workflow(
-    body: WorkflowCreate, principal: PrincipalDep, session: SessionDep, feed: FeedDep
+    body: WorkflowCreate, principal: Reporter, session: SessionDep, feed: FeedDep
 ) -> WorkflowOut:
     """Create a workflow without a graph. Optional: PUT on its graph creates it as well."""
     workflow_id = body.workflow_id or f"wf_{uuid4().hex}"
@@ -127,7 +128,7 @@ def post_workflow(
 def put_workflow_graph(
     workflow_id: Identifier,
     body: WorkflowGraphIn,
-    principal: PrincipalDep,
+    principal: Reporter,
     session: SessionDep,
     feed: FeedDep,
     response: Response,
@@ -168,7 +169,7 @@ def put_workflow_graph(
 
 @router.get("/{workflow_id}/graph", response_model=WorkflowGraphOut, responses=NOT_FOUND)
 def get_workflow_graph(
-    workflow_id: str, principal: PrincipalDep, session: SessionDep, response: Response
+    workflow_id: str, principal: Reader, session: SessionDep, response: Response
 ) -> WorkflowGraphOut:
     """The declared graph; its revision is also the ETag."""
     graph = load_graph(session, principal.workspace_id, workflow_id)
@@ -182,7 +183,7 @@ def get_workflow_graph(
 
 @router.get("/{workflow_id}", response_model=WorkflowDetail, responses=NOT_FOUND)
 def get_workflow(
-    workflow_id: str, principal: PrincipalDep, session: SessionDep, run_id: RunQuery = None
+    workflow_id: str, principal: Reader, session: SessionDep, run_id: RunQuery = None
 ) -> WorkflowDetail:
     """Declared graph, task states of one run and that run's last stored forecast."""
     graph, run = _locate(session, principal.workspace_id, workflow_id, run_id)
@@ -207,7 +208,7 @@ def get_workflow(
 )
 def get_workflow_forecast(
     workflow_id: str,
-    principal: PrincipalDep,
+    principal: Reader,
     session: SessionDep,
     settings: Annotated[Settings, Depends(settings_dep)],
     quantiles: Annotated[list[float], Depends(parse_quantiles)],
@@ -245,4 +246,6 @@ def get_workflow_forecast(
         graph, run = _locate(session, principal.workspace_id, workflow_id, run_id)
         if (stored := reusable(graph, run)) is not None:
             return stored
+        if run is not None and not hold_runs(session, principal.workspace_id, [run.run_id]):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"run {run.run_id!r} was deleted")
         return forecast_workflow(session, workflow_id, run, graph, quantiles, now, histories)
