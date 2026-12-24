@@ -513,3 +513,24 @@ def test_monotone_paths_have_consecutive_times() -> None:
     for up, down in pairwise(s.critical_path):
         assert s.tasks[up].finish[0.5] == s.tasks[down].start[0.5]
     assert s.completion.quantiles[0.5] < NEVER
+
+
+@dataclass(frozen=True)
+class Uniform:
+    """Draws through ``rng.random``, as the predictor's distributions do."""
+
+    high: float
+
+    def sample_remaining(self, size: int, rng: np.random.Generator) -> Any:
+        return self.high * rng.random(size)
+
+
+def test_simulated_quantiles_of_a_single_task_are_practically_exact() -> None:
+    tasks = [SimTask(t, "running", Uniform(100)) for t in "AB"]
+    s = sim([*tasks, pending("C", 1)], [("A", "C")], runs=2000, quantiles=(0.1, 0.5, 0.9))
+    for q in (0.1, 0.5, 0.9):
+        assert s.tasks["A"].finish[q] == pytest.approx(100 * q, abs=0.15)
+        assert s.tasks["C"].start[q] == s.tasks["A"].finish[q]
+    # Stratifying each task must not tie different tasks together: P(max <= x) = (x/100)^2.
+    both = sim(tasks, runs=20_000).completion.quantiles[0.5]
+    assert both == pytest.approx(100 * math.sqrt(0.5), abs=1)

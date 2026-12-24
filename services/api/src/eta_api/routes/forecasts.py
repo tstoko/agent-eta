@@ -67,10 +67,10 @@ def get_task_forecast(
     A task that has not started, or is waiting, gets a start and finish time when its workflow
     graph determines them; ``waiting_for`` names the unfinished tasks it depends on.
     """
-    task = session.get(Task, (principal.workspace_id, task_id))
-    if task is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"task {task_id!r} not found")
-    with ONE_AT_A_TIME:
+    with ONE_AT_A_TIME:  # read the state only once it is this request's turn
+        task = session.get(Task, (principal.workspace_id, task_id))
+        if task is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"task {task_id!r} not found")
         histories = Histories(session, principal.workspace_id, now, settings)
         schedule = schedule_task(session, task, quantiles, now, histories)
         result = forecast_task(session, task, quantiles, now, histories, schedule)

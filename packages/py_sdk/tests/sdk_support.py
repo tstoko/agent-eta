@@ -27,6 +27,7 @@ class StubBackend:
         self.replies: list[Reply] = []
         self.delay = 0.0
         self.get_reply: Reply = (404, {"detail": "Not Found"}, {})
+        self.put_reply: Reply = (404, {"detail": "Not Found"}, {})
         self.url = ""
 
     def fail_next(self, status: int, body: Any = None, times: int = 1) -> None:
@@ -84,6 +85,12 @@ def _handler(stub: StubBackend) -> type[BaseHTTPRequestHandler]:
                 return
             n = len(body["events"])
             self._send((200, {"accepted": n, "duplicates": 0, "conflicts": 0}, {}))
+
+        def do_PUT(self) -> None:
+            raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            self._record(json.loads(raw))
+            time.sleep(stub.delay)
+            self._send(stub.put_reply)
 
         def do_GET(self) -> None:
             self._record(None)

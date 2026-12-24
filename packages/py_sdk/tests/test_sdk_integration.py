@@ -24,7 +24,7 @@ from eta_api.main import create_app
 from eta_api.models import Workspace
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
-from universal_eta import Client
+from universal_eta import Client, WorkflowGraph
 
 
 @dataclass
@@ -214,3 +214,43 @@ def test_forecast_for_a_task_with_no_history(api: Api) -> None:
     assert forecast.available or forecast.reason
     assert forecast.reason not in {"unreachable", "timeout", "invalid_response"}
     assert not (forecast.reason or "").startswith("http_")
+
+
+def test_declared_workflow_is_forecast_from_its_own_earlier_runs(api: Api) -> None:
+    graph = WorkflowGraph()
+    graph.task("fetch", pool="io")
+    graph.task("parse", depends_on="fetch")
+    graph.pool("io", capacity=1)
+
+    async def run_once(eta: Client) -> None:
+        async with eta.workflow("etl") as wf:
+            fetch = wf.task("fetch", pool="io")
+            parse = wf.task("parse", depends_on=fetch)
+            async with fetch:
+                await asyncio.sleep(1.5)  # long enough for the live run to still be inside it
+            async with parse:
+                await asyncio.sleep(0.05)
+
+    async def history(eta: Client) -> None:
+        await asyncio.gather(*(run_once(eta) for _ in range(12)))
+
+    with Client(api.url, api_key=api.key, timeout=10) as eta:
+        first = eta.declare_workflow("etl", graph)
+        assert first.ok and first.revision == 1 and first.changed
+        again = eta.declare_workflow("etl", graph)
+        assert again.ok and not again.changed
+        asyncio.run(history(eta))
+        with eta.workflow("etl") as wf, wf.task("fetch", pool="io"):
+            assert eta.flush(10.0), eta.stats
+            f = eta.get_workflow_forecast(wf)
+            assert f.available, (f.reason, f.reason_detail)
+            assert f.run_id == wf.id and len(f.tasks) == 2
+            parse = f.task("parse")
+            assert parse is not None and parse.planned and parse.waiting_for == ("fetch",)
+            assert parse.predicted_start_at["p50"] < parse.predicted_finish_at["p50"]
+
+        looped = WorkflowGraph()
+        looped.task("a", depends_on="b")
+        looped.task("b", depends_on="a")
+        refused = eta.declare_workflow("etl", looped)
+        assert refused.reason == "cycle" and "a -> b -> a" in (refused.detail or "")

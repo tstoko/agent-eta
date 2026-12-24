@@ -10,7 +10,7 @@ import hashlib
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Final, Literal, Protocol
+from typing import Any, Final, Literal, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -238,6 +238,20 @@ class _Model:
         return None
 
 
+class _Stratified(np.random.Generator):
+    """Uniform draws spread evenly over (0, 1) in random order (Latin hypercube sampling).
+
+    Each task's sample then follows its distribution almost exactly instead of up to sampling
+    noise, while different tasks stay independent. A distribution that draws by other methods
+    gets ordinary random numbers.
+    """
+
+    def random(self, size: Any = None, *args: Any, **kwargs: Any) -> Any:
+        if not isinstance(size, int) or args or kwargs:
+            return super().random(size, *args, **kwargs)
+        return (self.permutation(size) + super().random(size)) / size
+
+
 def _draw(model: _Model, cfg: SimulationConfig) -> Floats:
     """Remaining durations. Every task has its own random stream, derived from the seed and its
     id, so neither the order of tasks nor a change elsewhere alters its draws."""
@@ -246,7 +260,7 @@ def _draw(model: _Model, cfg: SimulationConfig) -> Floats:
         if model.held[i] or isinstance(task.duration, Problem):
             continue
         digest = hashlib.sha256(f"{cfg.seed}:{task.task_id}".encode()).digest()
-        rng = np.random.default_rng(int.from_bytes(digest[:16]))
+        rng = _Stratified(np.random.PCG64(int.from_bytes(digest[:16])))
         seconds = np.asarray(task.duration.sample_remaining(cfg.runs, rng), dtype=np.float64)
         if np.isnan(seconds).any() or (seconds < 0).any():
             raise ValueError(f"task {task.task_id!r} has a negative or undefined duration")

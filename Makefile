@@ -1,4 +1,5 @@
 .PHONY: setup lint typecheck test check migrate serve demo forecast-demo sdk-quickstart openapi up down \
+	five-agents five-agents-simulated workflow-load-smoke \
 	data-sources data-fixtures data-import-fixtures attribution
 
 # Workspace sources on PYTHONPATH: makes every command independent of editable-install .pth
@@ -26,6 +27,12 @@ forecast-demo:  ## needs a running API; pass ARGS="--url ... [--api-key ...]"
 	$(RUN) python examples/forecast_demo/demo.py $(ARGS)
 sdk-quickstart:  ## needs a running API; pass ARGS="--url ... [--api-key ...]"
 	$(RUN) python examples/sdk_quickstart/quickstart.py $(ARGS)
+five-agents-simulated:  ## deterministic, no server
+	$(RUN) python examples/demo_five_agents/simulated.py
+five-agents:  ## needs a running API; pass ARGS="--url ... [--api-key ...]"
+	$(RUN) python examples/demo_five_agents/live.py $(ARGS)
+workflow-load-smoke:  ## needs a running API on a scratch database
+	$(RUN) python examples/demo_five_agents/load_smoke.py $(ARGS)
 openapi:
 	$(RUN) eta-api openapi > docs/openapi.json
 up:
