@@ -343,6 +343,18 @@ describe("forecasts", () => {
       TAB,
     );
 
+  test("a page learns nothing about a task of the other site", async () => {
+    await browser.task(1, [START, DONE]);
+    await browser.task(9, [START]);
+    browser.forecast = () => made;
+    const answer = await browser.worker.page(
+      { type: "page/forecast", pageId: "page-1", taskId: testId("task", 9) },
+      { site: "claude", tabId: 2 },
+    );
+    expect(answer).toMatchObject({ reply: { kind: "none", completed: 0 }, first: null });
+    expect((await ask()).reply.kind).not.toBe("none");
+  });
+
   test("the predictor receives verified completions, stops and open tasks as such", async () => {
     await browser.task(1, [START, DONE]);
     await browser.task(2, [START, ["task_cancelled", "cancelled", 5]]);

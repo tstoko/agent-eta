@@ -32,10 +32,8 @@ The first release. Nothing has been tagged, published or deployed. What was meas
 
 **Operating it**
 
-<!-- check-after-merge -->
 - Export of a workspace, deletion of runs and workspaces, retention settings, API keys with scopes and expiry, rate
   limits, and a dashboard page for data and privacy.
-<!-- end check-after-merge -->
 - Container image and Compose file with PostgreSQL and an optional TLS proxy
   ([self-hosting guide](docs/self-hosting.md)).
 - A checked, reproducible extension package.
@@ -50,5 +48,6 @@ The first release. Nothing has been tagged, published or deployed. What was meas
 | `0003` | task timing and forecasts |
 | `0004` | workflows and workflow forecasts |
 | `0005` | the change feed |
+| `0006` | key scopes and expiry, retention, deleted runs, permissions and lineage |
 
 `eta-api migrate` applies them; the container does so when it starts.

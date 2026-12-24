@@ -112,7 +112,7 @@ export class Background {
         await this.#inOrder(() => this.#detach(request.detached, owner));
         return null;
       case "page/forecast":
-        return this.#inOrder(() => this.#forecast(request.taskId));
+        return this.#inOrder(() => this.#forecast(from.site, request.taskId));
       case "page/health":
         await this.#store.setMeta(healthKey(from.site), {
           report: {
@@ -288,9 +288,13 @@ export class Background {
 
   // --- forecasts --------------------------------------------------------------------------------
 
-  async #forecast(taskId: string): Promise<PageReplies["page/forecast"]> {
+  async #forecast(site: SiteId, taskId: string): Promise<PageReplies["page/forecast"]> {
     const tasks = await this.#store.tasks();
     const task = tasks.find((candidate) => candidate.taskId === taskId);
+    // A page of one site gets no answer about the other, not even that the task exists.
+    if (task && task.site !== site) {
+      return { reply: { kind: "none", reason: "elapsed_unknown", completed: 0 }, first: null };
+    }
     const history = tasks.map(toObservation).filter((observation) => observation !== null);
     const completed = history.filter(({ outcome }) => outcome === "completed").length;
     const none = (reason: NoForecastReason): PageReplies["page/forecast"] => ({

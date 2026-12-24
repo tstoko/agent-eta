@@ -93,10 +93,8 @@ The second command prints an API key once. The dashboard is at <http://127.0.0.1
 machine only. Read the [self-hosting guide](docs/self-hosting.md) before anyone else reaches it: TLS, backups, upgrades,
 and what to watch.
 
-<!-- check-after-merge -->
 You decide what is kept: export everything, delete runs or the workspace, set a retention period, and give each client a
 key with only the rights it needs. See the [security review](docs/security-review.md) for what was checked.
-<!-- end check-after-merge -->
 
 ## How a forecast should be read
 

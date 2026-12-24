@@ -99,17 +99,15 @@ It is not an independent audit and not a penetration test, and nobody else has c
 *Note on 10:* the installed FastAPI already refuses JSON without its content type, so a website could probably not store events. That was a
 default of a library, not a decision here. Requests that only read were answered, but browsers do not show the answer to another site.
 
-### Open, in parts of the repository that belong to the packaging session
-| | problem | minimal case | severity |
-|---|---|---|---|
-| A | The container runs as root | `services/api/Dockerfile` has no `USER` | medium |
-| B | The CI workflow does not limit its token, and actions are pinned by tag, not by commit | `.github/workflows/ci.yml` has no `permissions:` | medium |
-| C | The SDK sends the key over plain `http` to other computers, with a warning only | `Client("http://eta.example", api_key="k")` | low |
-| D | The SDK ignores `Retry-After` and gives up after four attempts in 1.4 s, so a rate limit loses events | A server that answers 429 with `Retry-After: 5`: `dropped_undelivered` | low |
-| E | The mapper accepts extra attributes that the server refuses, and the event is lost | `MappingConfig(extra_attributes=("app.response",))` | low |
-| F | A content script can ask for the forecast of a task of the other site | `page/forecast` does not compare the site. It needs the task's random id. Read, not run | low |
-
-These were found in this branch. The packaging session may have changed them meanwhile.
+### Fixed afterwards, in the parts of the packaging work
+| | problem | now |
+|---|---|---|
+| 16 | The container ran as root | An unprivileged user, a read-only file system and no capabilities. Not run yet: there was no Docker here |
+| 17 | The CI workflow did not limit its token, and actions were pinned by tag | `contents: read`; pinned by commit. Has not run on GitHub yet |
+| 18 | The SDK sent the key over plain `http` to other computers, with a warning only | Refused unless `allow_insecure_http=True`; tested |
+| 19 | The SDK ignored `Retry-After`, so a rate limit lost events | Waits as asked, up to 60 s, without holding the host; tested |
+| 20 | The mapper accepted extra attributes that the server refuses, and the event was lost | Refused when configured; a test compares it with the server's list |
+| 21 | A content script could ask for the forecast of a task of the other site | Reproduced, then refused; tested |
 
 ## Open risks
 

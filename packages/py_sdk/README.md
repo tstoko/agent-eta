@@ -181,15 +181,17 @@ and agent ids are replaced with `_`.
 - Recording an event only appends to an in-memory queue (`max_queue`, default 10,000). A daemon
   thread sends batches. When the queue is full the oldest events are dropped.
 - Network errors, 408, 429 and 5xx are retried `max_retries` times (default 3) with exponential
-  backoff, using the same event ids, so the server never counts an event twice. Other responses
-  are not retried. Redirects are not followed.
+  backoff, using the same event ids, so the server never counts an event twice. If the server names
+  a pause (`Retry-After`), it is kept, up to 60 s. Other responses are not retried. Redirects are not followed.
 - `eta.stats` and `eta.dropped_events` count what was lost. One warning is logged; later drops
   are logged at debug level. Logs never contain event data or the API key.
 - `flush(timeout)` and `close(timeout)` wait at most `timeout` (default `flush_timeout`, 2 s) and
   return `True` only if every event so far was delivered. A client that was not closed is closed
   at interpreter exit.
 - `Client(endpoint=None)` or `enabled=False` is a no-op: your code runs, nothing is sent.
-- A malformed `endpoint` raises `ValueError` when the client is created.
+- A malformed `endpoint` raises `ValueError` when the client is created. So does an API key with plain
+  `http` to another computer, which would send it readable for everybody on the way. On a private
+  network you trust, such as between containers, pass `allow_insecure_http=True`.
 
 ## Limitations
 

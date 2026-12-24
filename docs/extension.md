@@ -97,10 +97,8 @@ address has to be named when building, as `https://host` without a port:
 ETA_SYNC_ORIGINS=https://eta.example.org make extension
 ```
 
-<!-- check-after-merge -->
 With a server that asks for a key, give the extension a key with the `ingest` scope only: it sends events and reads
 nothing.
-<!-- end check-after-merge -->
 
 A response with an unknown end stays `running` on the server, dated at its last event, because the event schema has no
 unknown ending.

@@ -28,4 +28,4 @@ this one.
 - The SDK does not break or noticeably slow your program when the server is unreachable.
 
 Known limits are not vulnerabilities but are listed honestly in the [self-hosting guide](docs/self-hosting.md), the
-[privacy policy](docs/privacy-policy.md) and the <!-- check-after-merge --> [security review](docs/security-review.md).
+[privacy policy](docs/privacy-policy.md) and the [security review](docs/security-review.md).

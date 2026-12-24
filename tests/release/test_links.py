@@ -9,9 +9,6 @@ from types import ModuleType
 
 ROOT = Path(__file__).parents[2]
 
-#: Written in a parallel piece of work. Remove once the file is here.
-PENDING = ("docs/security-review.md",)
-
 
 def _load() -> ModuleType:
     path = ROOT / "infra" / "release" / "links.py"
@@ -27,13 +24,7 @@ checker = _load()
 
 
 def test_no_document_has_a_broken_relative_link() -> None:
-    waiting = tuple(name.rsplit("/", 1)[1] for name in PENDING if not (ROOT / name).exists())
-    broken = [
-        line
-        for line in checker.problems(ROOT)
-        if not (waiting and line.endswith(": no such file") and any(w in line for w in waiting))
-    ]
-    assert broken == []
+    assert list(checker.problems(ROOT)) == []
 
 
 def test_broken_files_and_headings_are_reported(tmp_path: Path) -> None:

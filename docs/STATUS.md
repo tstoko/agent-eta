@@ -203,4 +203,9 @@ deleting a run of 500 events 0.05 s (PostgreSQL) and 0.16 s (SQLite). Storing 1,
 - The open risks are listed in the security review.
 
 ### Packaging and release
-Documented by the packaging part of M6.
+Decisions in ADR 0010. Extension package (`make extension-package`), [privacy policy](privacy-policy.md), [self-hosting guide](self-hosting.md),
+[capability matrix](capabilities.md) (checked against the code), [versioning](versioning.md), [release notes](releases/0.1.0-beta.md),
+[licence inventory](licences.md), `make audit`, `make links`. Licence: Apache-2.0.
+
+**Not verified:** the container image and Compose file have never been run, and the CI workflow has not run on GitHub since M2.
+**Waits for the owner:** the smoke test on the live sites, the blanks in the privacy policy, and everything that needs an account.

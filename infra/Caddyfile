@@ -1,7 +1,7 @@
 # Reverse proxy of the `tls` profile. For a public name in ETA_DOMAIN, Caddy gets a certificate from
 # Let's Encrypt; for `localhost` it makes one that browsers do not trust by themselves.
 {$ETA_DOMAIN} {
-	# The server itself only refuses large bodies that announce their length.
+	# The server has the same limit. Here a large body is stopped before it reaches it.
 	request_body {
 		max_size 4MiB
 	}

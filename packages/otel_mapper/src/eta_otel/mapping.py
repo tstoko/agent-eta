@@ -48,7 +48,9 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 #: Attribute names that hold, or look like they hold, content. They cannot be listed for copying.
 _CONTENT_NAME = re.compile(
     r"prompt|message|content|completion|instruction|argument|result|quer|document|record"
-    r"|description|definition|reasoning|body|input\.value|output\.value|stacktrace",
+    r"|description|definition|reasoning|body|input\.value|output\.value|stacktrace"
+    # Refused by the server as well (``eta_schemas.CONTENT_ATTRIBUTE_KEYS``).
+    r"|response(_text)?$|(in|out)put_text|tool_(in|out)put|transcript|chain_of_thought",
     re.IGNORECASE,
 )
 

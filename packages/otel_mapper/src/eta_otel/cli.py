@@ -27,6 +27,11 @@ def build_parser() -> argparse.ArgumentParser:
     importing.add_argument(
         "--api-key", default=os.environ.get("ETA_API_KEY"), help="or ETA_API_KEY"
     )
+    importing.add_argument(
+        "--allow-insecure-http",
+        action="store_true",
+        help="send the key over plain http to another computer (a private network you trust)",
+    )
     importing.add_argument("--workflow", help="workflow id for spans that name none")
     importing.add_argument(
         "--keep",
@@ -59,6 +64,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.api_key,
             timeout=args.timeout,
             max_retries=args.retries,
+            allow_insecure_http=args.allow_insecure_http,
         )
     except OtlpError as exc:
         print(f"eta-otel: {exc}", file=sys.stderr)

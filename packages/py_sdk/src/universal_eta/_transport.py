@@ -11,6 +11,7 @@ from __future__ import annotations
 import http.client
 import json
 import logging
+import math
 import threading
 import urllib.error
 import urllib.request
@@ -25,6 +26,17 @@ _MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 _LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 #: Network-level failures worth retrying (``URLError`` and timeouts are ``OSError``).
 NETWORK_ERRORS = (OSError, http.client.HTTPException)
+#: Longest pause a server can ask for with ``Retry-After``.
+_MAX_RETRY_AFTER = 60.0
+
+
+def retry_after_seconds(value: str | None) -> float:
+    """The pause a server asks for, within reason; 0 if it names none in seconds."""
+    try:
+        seconds = float(value or 0)
+    except ValueError:  # the form with a date, which the ETA server does not use
+        return 0.0
+    return min(seconds, _MAX_RETRY_AFTER) if math.isfinite(seconds) and seconds > 0 else 0.0
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -35,7 +47,14 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Http:
-    def __init__(self, endpoint: str, api_key: str | None, timeout: float) -> None:
+    def __init__(
+        self,
+        endpoint: str,
+        api_key: str | None,
+        timeout: float,
+        *,
+        allow_insecure_http: bool = False,
+    ) -> None:
         parts = urlsplit(endpoint)
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise ValueError("endpoint must be an http(s) URL such as http://127.0.0.1:8000")
@@ -49,8 +68,11 @@ class Http:
         handlers: list[urllib.request.BaseHandler] = [_NoRedirect()]
         if parts.hostname in _LOOPBACK:
             handlers.append(urllib.request.ProxyHandler({}))
-        elif key and parts.scheme == "http":
-            log.warning("sending the API key over unencrypted http to a remote host")
+        elif key and parts.scheme == "http" and not allow_insecure_http:
+            raise ValueError(
+                "the API key would be sent unencrypted to another computer; use https, or pass "
+                "allow_insecure_http=True on a private network you trust"
+            )
         self._opener = urllib.request.build_opener(*handlers)
 
     def request(
@@ -61,15 +83,27 @@ class Http:
         headers: dict[str, str] | None = None,
     ) -> tuple[int, bytes]:
         """Return (status, body) for any HTTP response; raise for network failures."""
+        status, raw, _ = self.exchange(method, path, body, headers)
+        return status, raw
+
+    def exchange(
+        self,
+        method: str,
+        path: str,
+        body: bytes | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, bytes, float]:
+        """The same, and how many seconds the server asks to wait."""
         req = urllib.request.Request(
             self.base + path, data=body, method=method, headers=self._headers | (headers or {})
         )
         try:
             with self._opener.open(req, timeout=self.timeout) as resp:
-                return resp.status, resp.read(_MAX_RESPONSE_BYTES)
+                return resp.status, resp.read(_MAX_RESPONSE_BYTES), 0.0
         except urllib.error.HTTPError as exc:
             with exc:
-                return exc.code, exc.read(_MAX_RESPONSE_BYTES)
+                pause = retry_after_seconds(exc.headers.get("Retry-After"))
+                return exc.code, exc.read(_MAX_RESPONSE_BYTES), pause
 
 
 def parse_json(raw: bytes) -> Any:
@@ -250,8 +284,9 @@ class Sender:
         retries = 0
         filtered = False
         while True:
+            asked = 0.0
             try:
-                status, raw = self._http.request("POST", "/v1/events", body)
+                status, raw, asked = self._http.exchange("POST", "/v1/events", body)
             except NETWORK_ERRORS as exc:
                 reason = type(exc).__name__
             else:
@@ -278,7 +313,7 @@ class Sender:
                 if status not in (408, 429) and status < 500:
                     self._give_up(len(batch), "rejected", reason, tally, errors)
                     return
-            delay = min(self._backoff * 2 ** min(retries, 30), self._backoff_max)
+            delay = max(min(self._backoff * 2 ** min(retries, 30), self._backoff_max), asked)
             retries += 1
             if retries > self._max_retries or self._abort.wait(delay):
                 self._give_up(len(batch), "undelivered", reason, tally, errors)

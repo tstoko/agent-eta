@@ -103,6 +103,7 @@ class Client:
         max_retries: int = 3,
         backoff: float = 0.2,
         backoff_max: float = 5.0,
+        allow_insecure_http: bool = False,
     ) -> None:
         self.flush_timeout = flush_timeout
         self._sequence = itertools.count(1)
@@ -110,7 +111,7 @@ class Client:
         self._sender: Sender | None = None
         if not enabled or endpoint is None:
             return
-        self._http = Http(endpoint, api_key, timeout)
+        self._http = Http(endpoint, api_key, timeout, allow_insecure_http=allow_insecure_http)
         self._sender = Sender(
             self._http,
             max_queue=max_queue,

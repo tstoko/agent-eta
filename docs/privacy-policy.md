@@ -99,21 +99,21 @@ rules.
 - **Access data:** workspace names, key labels and a hash of each key. Keys themselves are shown once and not stored.
 
 **Text that your own programs put into names is stored as sent.** The server rejects attributes with a fixed list of
-content field names such as `prompt`, `messages` or `response`, but it does not inspect values: a task name, category,
-model name or custom attribute can contain anything you write there. Do not put content or personal data into them.
+content field names such as `prompt`, `messages` or `response`, at every level, and attribute text over 1,000
+characters. It does not understand what a value means: a task name, category, model name or custom attribute can contain
+anything shorter that you write there. Do not put content or personal data into them.
 
 ### Logs
 
-<!-- check-after-merge: the data-control work may replace this access log with one without addresses and ids -->
-
-The web server writes an access log line per request with the client's network address, the method, the path including
-its parameters, and the status. Paths contain ids of runs, tasks and workflows. The lines go to the process's output;
-how long they are kept depends on how the server is run. Your reverse proxy keeps its own logs.
+The server writes one line per request: a request id, the method, the route (without the ids in it), the status, the
+duration, and the workspace and key number. It does not log the client's address or what was sent. The lines go to the
+process's output; how long they are kept depends on how the server is run. Your reverse proxy keeps its own logs, which
+usually do contain addresses and paths.
 
 ### Who can read it
 
 Anyone with a key that may read a workspace can read that workspace's data, and nothing of another workspace. Keys can
-be limited to the scopes `ingest`, `read` and `admin` and can expire. <!-- check-after-merge: key scopes and expiry -->
+be limited to the scopes `ingest`, `read` and `admin` and can expire.
 Anyone with access to the database or its backups can read everything. The server does not encrypt the database itself.
 
 In **local mode** (`ETA_AUTH_MODE=local`) there are no keys: every program on that computer can read and write. The
@@ -121,20 +121,21 @@ server then accepts only requests from the computer itself.
 
 ### Keeping, exporting and deleting
 
-<!-- check-after-merge: this whole section describes the data-control work of M6 -->
-
 - **Retention:** data is kept until it is deleted, or for as long as the workspace's retention setting says
   (`GET` and `PUT /v1/settings/retention`). The server deletes what is past it at regular intervals, hourly by default;
-  `eta-api retention run` does so at once.
+  `eta-api retention run` does so at once. Runs that were never reported as ended are kept, also those of programs that
+  crashed.
 - **Export:** `GET /v1/export` gives the whole workspace.
 - **Delete one run:** `DELETE /v1/runs/{id}`. **Delete a workspace:** `eta-api workspace delete <id>`.
 - Copies in your backups remain until those backups are deleted.
 
 ### Sharing
 
-The server sends nothing to anyone on its own. It does not combine data of different workspaces to make forecasts.
+The server sends nothing to anyone on its own. It does not combine data of different workspaces to make forecasts. A
+workspace can record whether its operator may ever do so; without a recorded yes the answer is no, and this version does
+not use anyone's data that way.
 The interactive API documentation, offered only in local mode, loads its page assets from a public content delivery
-network, so opening it contacts that network. <!-- check-after-merge: docs only in local mode -->
+network, so opening it contacts that network.
 
 In the dashboard the key you enter stays in that browser tab until it is closed. The chosen theme and time zone are
 kept in the browser. It sets no cookies and loads nothing from other servers.
@@ -169,11 +170,11 @@ For maintainers. Check these when the code changes.
 | Capture keeps only listed words | `src/adapters/diagnostics.ts` | `tests/diagnostics.test.ts` |
 | No analytics or other requests | the only `fetch` in `src` is `background/sync.ts`; the manifest's content security policy limits connections | `tests/manifest.test.ts` |
 | Server stores the validated event | `services/api/src/eta_api/ingest.py`, `models.py` | `services/api/tests/test_api.py` "ingest persists derived rows" |
-| Content field names are rejected, values are not inspected | `packages/schemas/src/eta_schemas/events.py` (`CONTENT_ATTRIBUTE_KEYS`, `extra="allow"`) | `packages/schemas/tests/test_events.py` "rejections", `services/api/tests/test_api.py` "schema rejection is atomic" |
+| Content field names and long text are rejected, the meaning of values is not judged | `packages/schemas/src/eta_schemas/events.py` (`CONTENT_ATTRIBUTE_KEYS`, `MAX_ATTRIBUTE_TEXT`) | `packages/schemas/tests/test_events.py` "rejections", `services/api/tests/test_api.py` "schema rejection is atomic" |
 | Keys are stored as hashes | `services/api/src/eta_api/auth.py`, `models.py` (`ApiKey`) | `services/api/tests/test_api.py` |
 | Workspaces are separated | `services/api/src/eta_api/auth.py` and every route | `test_api.py` "no cross tenant reads", `test_workflows.py` "every endpoint is scoped to the workspace" |
 | Local mode only from this computer | `auth.py` (`get_principal`) | `test_api.py` "local mode is loopback only", `test_listing.py` "local mode refuses foreign host names" |
-| Access log | uvicorn's default, started in `cli.py` and `services/api/Dockerfile` | none |
+| Access log without addresses, ids or content | `services/api/src/eta_api/logs.py`, `web.py` | `services/api/tests` "nothing personal in the log of a real server" |
 | No outbound requests from the server | only `packages/data_pipeline/src/eta_data_pipeline/cache.py` downloads, and only for `eta-data fetch` | none |
 | Dashboard storage and content security policy | `apps/dashboard/src/App.tsx`, `services/api/src/eta_api/web.py` | `apps/dashboard/tests/e2e/dashboard.spec.ts` |
 | SDK and mappers send metadata only | `packages/py_sdk/README.md`, `packages/otel_mapper/src/eta_otel/mapping.py`, `universal_eta/integrations/openai_agents.py` | their tests |

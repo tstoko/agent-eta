@@ -16,7 +16,7 @@ from eta_otel import (
     SpanRecord,
     map_spans,
 )
-from eta_schemas import CanonicalEvent, EventType, TaskStatus
+from eta_schemas import CONTENT_ATTRIBUTE_KEYS, CanonicalEvent, EventType, TaskStatus
 
 TRACE = "0af7651916cd43dd8448eb211c80319c"
 T0 = 1_780_000_000_000_000_000  # ns
@@ -387,6 +387,14 @@ def test_other_attributes_are_kept_only_when_listed_and_only_if_short_and_plain(
 def test_content_attributes_cannot_be_listed(key: str) -> None:
     with pytest.raises(ValueError, match="content"):
         MappingConfig(extra_attributes=(key,))
+
+
+@pytest.mark.parametrize("name", sorted(CONTENT_ATTRIBUTE_KEYS))
+def test_what_the_server_refuses_cannot_be_listed(name: str) -> None:
+    """Otherwise the mapper would send events that are lost."""
+    for key in (name, f"app.{name}"):
+        with pytest.raises(ValueError, match="content"):
+            MappingConfig(extra_attributes=(key,))
 
 
 def test_our_own_attributes_describe_the_task() -> None:

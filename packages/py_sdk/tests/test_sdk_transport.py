@@ -16,6 +16,7 @@ import pytest
 import universal_eta
 from sdk_support import closed_port_url, stub_backend
 from universal_eta import Client
+from universal_eta._transport import retry_after_seconds
 
 
 def run_tasks(eta: Client, n: int) -> None:
@@ -143,6 +144,46 @@ def test_api_key_is_sent_as_a_bearer_token() -> None:
             run_tasks(eta, 1)
         assert stub.posts[0]["headers"]["Authorization"] == "Bearer eta_key"
         assert stub.posts[0]["path"] == "/v1/events"
+
+
+def test_a_key_is_not_sent_unencrypted_to_another_computer() -> None:
+    for url in ("http://eta.example", "http://192.0.2.7:8000", "http://localhost.example"):
+        with pytest.raises(ValueError, match="allow_insecure_http"):
+            Client(url, api_key="eta_key")
+    # Nothing secret, encrypted, this computer, or explicitly wanted (a private network).
+    for url, options in (
+        ("http://eta.example", {}),
+        ("https://eta.example", {"api_key": "eta_key"}),
+        ("http://127.0.0.1:1", {"api_key": "eta_key"}),
+        ("http://api:8000", {"api_key": "eta_key", "allow_insecure_http": True}),
+    ):
+        Client(url, **options).close()  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_a_rate_limit_is_waited_out_as_the_server_asks(status: int) -> None:
+    with stub_backend() as stub:
+        stub.replies.append((status, {}, {"Retry-After": "1"}))
+        with fast(stub.url, batch_size=1000) as eta:
+            begun = time.monotonic()
+            run_tasks(eta, 1)
+            assert eta.flush(10.0) is True
+            assert time.monotonic() - begun >= 0.9  # not the few milliseconds of ``fast``
+        assert eta.stats.dropped == 0
+
+
+def test_an_absurd_wait_is_cut_short_and_never_holds_the_host() -> None:
+    assert retry_after_seconds("1e999") == retry_after_seconds("-3") == 0.0
+    assert retry_after_seconds("Wed, 21 Oct 2026 07:28:00 GMT") == retry_after_seconds(None) == 0.0
+    assert retry_after_seconds("86400") == 60.0
+    with stub_backend() as stub:
+        stub.replies.append((429, {}, {"Retry-After": "86400"}))
+        eta = fast(stub.url)
+        run_tasks(eta, 1)
+        begun = time.monotonic()
+        eta.close(0.3)
+        assert time.monotonic() - begun < 2
+        assert eta.stats.dropped_undelivered > 0
 
 
 def test_queue_overflow_drops_the_oldest_and_counts_them() -> None:
