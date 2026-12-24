@@ -3,7 +3,7 @@ import { Api, ApiError } from "./api/client.ts";
 import { Live } from "./api/live.ts";
 import type { SessionOut } from "./api/types.ts";
 import { Shell, type Theme } from "./components/Shell.tsx";
-import { Empty, Notice } from "./components/ui.tsx";
+import { Empty, Heading, Notice } from "./components/ui.tsx";
 import { Link, Router, parseRoute, paths, useLocation, type Route } from "./lib/router.tsx";
 import { ServerClock, SessionContext } from "./lib/session.tsx";
 import type { Zone } from "./lib/time.ts";
@@ -45,7 +45,6 @@ type Access =
 export function App(): ReactNode {
   const [key, setKey] = useState(() => read(perTab, KEY));
   const [access, setAccess] = useState<Access>({ state: "checking" });
-  const [attempt, setAttempt] = useState(0);
   const forget = useCallback((refused: boolean) => {
     write(perTab, KEY, null);
     setKey(null);
@@ -57,7 +56,9 @@ export function App(): ReactNode {
     return { api, clock, live: new Live(api, clock.learn) };
   }, [key, forget]);
 
+  const checking = access.state === "checking";
   useEffect(() => {
+    if (!checking) return;
     const stop = new AbortController();
     tools.api.get<SessionOut>("/v1/session", {}, stop.signal).then(
       (info) => {
@@ -73,7 +74,7 @@ export function App(): ReactNode {
       },
     );
     return () => stop.abort();
-  }, [tools, attempt]);
+  }, [tools, checking]);
 
   useEffect(() => {
     const { live } = tools;
@@ -120,7 +121,7 @@ export function App(): ReactNode {
         <h1>Agent ETA</h1>
         <Notice tone="error">
           <p>{access.error.message}.</p>
-          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+          <button type="button" onClick={() => setAccess({ state: "checking" })}>
             Try again
           </button>
         </Notice>
@@ -171,7 +172,7 @@ function pageOf(route: Route): ReactNode {
     case "missing":
       return (
         <>
-          <h1 tabIndex={-1}>Page not found</h1>
+          <Heading>Page not found</Heading>
           <Empty title="There is nothing at this address">
             <Link to={paths.tasks}>All tasks</Link>
           </Empty>

@@ -1,14 +1,21 @@
 import type { ReactNode } from "react";
 import type { CurrentTaskForecast, TaskListItem } from "../api/types.ts";
+import { windowOf } from "../lib/estimate.ts";
 import { Link, paths } from "../lib/router.tsx";
 import { shortId, sourceLabel, stateOf, taskName, typeLabel } from "../lib/state.ts";
 import { Confidence, Elapsed, TaskEstimate } from "./estimates.tsx";
 import { StateBadge } from "./ui.tsx";
 
+const isHeld = (task: TaskListItem): boolean =>
+  ["waiting", "blocked", "retrying"].includes(task.status) && !task.end_reason;
+
+/** Only of the state shown next to it. */
+const hasEstimate = (task: TaskListItem, f: CurrentTaskForecast | null | undefined): boolean =>
+  f?.status === task.status && !task.end_reason && windowOf(f.predicted_finish_at) !== null;
+
 function Blockers({ task }: { task: TaskListItem }): ReactNode {
   if (task.waiting_for.length === 0) {
-    const held = ["waiting", "blocked", "retrying"].includes(task.status) && !task.end_reason;
-    return held ? <span className="muted">Not reported</span> : "—";
+    return isHeld(task) ? <span className="muted">Not reported</span> : "—";
   }
   return (
     <ul className="plain">
@@ -93,10 +100,13 @@ export function TaskTable({
               <td data-label="Predicted finish">
                 <TaskEstimate task={task} forecast={forecast} />
               </td>
-              <td data-label="Confidence">
-                <Confidence forecast={forecast} />
+              <td data-label="Confidence" className={hasEstimate(task, forecast) ? "" : "blank"}>
+                {hasEstimate(task, forecast) ? <Confidence forecast={forecast} /> : "—"}
               </td>
-              <td data-label="Waiting for">
+              <td
+                data-label="Waiting for"
+                className={task.waiting_for.length > 0 || isHeld(task) ? "" : "blank"}
+              >
                 <Blockers task={task} />
               </td>
             </tr>

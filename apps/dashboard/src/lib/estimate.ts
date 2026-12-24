@@ -22,6 +22,10 @@ export function windowOf(times: Times | null | undefined): Window | null {
   return { low: parseTime(times["p20"]), middle, high: parseTime(times["p80"]) };
 }
 
+/** Nothing holds it back: the expected start is the moment of the forecast. */
+export const canStartNow = (start: Window, now: number): boolean =>
+  start.middle - now < 2_000 && (start.high ?? Infinity) - (start.low ?? start.middle) < 1_000;
+
 /** `14:30–14:35`, `after 14:30`, `by 14:35`. */
 export function windowText(w: Window, now: number, zone: Zone): string {
   if (w.high === null)
@@ -81,6 +85,29 @@ export function reasonText(detail: string | null): string {
   if (detail === null) return "No estimate.";
   return REASONS[detail] ?? `No estimate: ${detail.replaceAll("_", " ")}.`;
 }
+
+/** A few words, for places where it is said about many steps at once. */
+export function shortReason(detail: string | null): string {
+  if (detail === "upstream_failed") return "Held up by a failed step";
+  if (detail === "upstream_cancelled") return "Held up by a cancelled step";
+  if (detail === "upstream_unpredictable") return "Depends on a step without an estimate";
+  if (detail?.endsWith("_history") || detail === "effective_sample_size_below_minimum") {
+    return "Not enough comparable data";
+  }
+  return reasonText(detail).replace(/\.$/, "");
+}
+
+/** The same about a whole run, where the reason lies in one of its steps. */
+export function runReasonText(detail: string | null): string {
+  const text = reasonText(detail);
+  return /^(It|Its|When it|How long it) /.test(text) ? (RUN_REASONS[detail ?? ""] ?? text) : text;
+}
+const RUN_REASONS: Readonly<Record<string, string>> = {
+  task_failed: "A step failed and has not been started again.",
+  task_cancelled: "A step that others need was cancelled.",
+  dependency_cycle: "Some dependencies form a circle, so those steps can never start.",
+  end_not_observed: "The end of a step was not observed.",
+};
 
 /** True when silence is worth mentioning: the task has outlasted what is known. */
 export const hasOutlasted = (detail: string | null): boolean =>

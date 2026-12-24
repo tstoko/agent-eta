@@ -56,6 +56,7 @@ interface Cell {
 }
 
 export function layoutGraph(ids: readonly string[], all: readonly Edge[], size: Size): Layout {
+  if (ids.length === 0) return { width: 0, height: 0, nodes: new Map(), edges: [] };
   const known = new Set(ids);
   const valid = all.filter((e) => known.has(e.from) && known.has(e.to) && e.from !== e.to);
   const edges = acyclic(ids, valid);
@@ -126,8 +127,8 @@ export function layoutGraph(ids: readonly string[], all: readonly Edge[], size: 
   }
 
   const every = columns.flat();
-  const top = Math.min(0, ...every.map((c) => c.y - c.height / 2));
-  const bottom = Math.max(0, ...every.map((c) => c.y + c.height / 2));
+  const top = Math.min(...every.map((c) => c.y - c.height / 2));
+  const bottom = Math.max(...every.map((c) => c.y + c.height / 2));
   const left = (at: number): number => at * (size.width + size.gapX);
   return {
     width: columns.length * (size.width + size.gapX) - size.gapX,

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { CalibrationOut, ForecastMetrics, TargetCalibration } from "../api/types.ts";
 import { CoverageChart } from "../components/CoverageChart.tsx";
-import { Empty, Fact, Loaded, Notice, Section } from "../components/ui.tsx";
+import { Heading, Empty, Fact, Loaded, Notice, Section } from "../components/ui.tsx";
 import { useFollow, useResource, useSession } from "../lib/session.tsx";
 import { sourceLabel, stateOf, typeLabel } from "../lib/state.ts";
 import { ENOUGH, judge, percent, wilson } from "../lib/stats.ts";
@@ -25,7 +25,7 @@ export function CalibrationPage(): ReactNode {
   );
   return (
     <>
-      <h1 tabIndex={-1}>Calibration</h1>
+      <Heading>Calibration</Heading>
       <p className="lead">
         Stored estimates compared with what actually happened in this workspace. If the ranges are
         right, 80% of tasks finish by their P80.

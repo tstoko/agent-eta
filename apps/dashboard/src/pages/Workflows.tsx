@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { WorkflowList } from "../api/types.ts";
 import { FinishRange } from "../components/estimates.tsx";
-import { Empty, Loaded, Pager, StateBadge, Time } from "../components/ui.tsx";
-import { reasonText, windowOf } from "../lib/estimate.ts";
+import { Heading, Empty, Loaded, Pager, StateBadge, Time } from "../components/ui.tsx";
+import { runReasonText, windowOf } from "../lib/estimate.ts";
 import { Link, paths, useLocation } from "../lib/router.tsx";
 import { useFollow, useResource, useSession } from "../lib/session.tsx";
 import { hasEnded, stateOfRun } from "../lib/state.ts";
@@ -20,7 +20,7 @@ export function WorkflowsPage(): ReactNode {
   );
   return (
     <>
-      <h1 tabIndex={-1}>Workflows</h1>
+      <Heading>Workflows</Heading>
       <Loaded of={list} what="workflows">
         {({ items, total }) => (
           <section className="card flush" aria-label="Workflows">
@@ -71,7 +71,7 @@ export function WorkflowsPage(): ReactNode {
                         ) : w.forecast === null ? (
                           <span className="muted">None yet: open it to get one</span>
                         ) : windowOf(w.forecast.predicted_finish_at) === null ? (
-                          <span className="muted">{reasonText(w.forecast.reason_detail)}</span>
+                          <span className="muted">{runReasonText(w.forecast.reason_detail)}</span>
                         ) : (
                           <>
                             <FinishRange times={w.forecast.predicted_finish_at} />

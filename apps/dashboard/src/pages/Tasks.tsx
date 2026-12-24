@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { TaskFilterValues, TaskList } from "../api/types.ts";
 import { TaskTable } from "../components/TaskTable.tsx";
-import { Empty, Loaded, Pager } from "../components/ui.tsx";
+import { Heading, Empty, Loaded, Pager } from "../components/ui.tsx";
 import { useTaskForecasts } from "../lib/forecasts.ts";
 import { paths, useLocation } from "../lib/router.tsx";
 import { useFollow, useResource, useSession } from "../lib/session.tsx";
@@ -86,7 +86,7 @@ export function TasksPage(): ReactNode {
 
   return (
     <>
-      <h1 tabIndex={-1}>Tasks</h1>
+      <Heading>Tasks</Heading>
       <form className="filters" aria-label="Filters" onSubmit={(event) => event.preventDefault()}>
         <Choice
           label="State"

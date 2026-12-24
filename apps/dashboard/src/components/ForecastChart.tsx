@@ -8,7 +8,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { reasonText, windowOf, windowText, type Window } from "../lib/estimate.ts";
+import { reasonText, runReasonText, windowOf, windowText, type Window } from "../lib/estimate.ts";
 import { useSession } from "../lib/session.tsx";
 import { TIME_STEPS, ticks } from "../lib/stats.ts";
 import { formatClock, formatDuration, parseTime } from "../lib/time.ts";
@@ -55,7 +55,7 @@ export function ForecastChart({
   /** When it really finished successfully; null while it has not. */
   actual: number | null;
   total: number;
-  what: string;
+  what: "run" | "task";
 }): ReactNode {
   const { zone } = useSession();
   const box = useRef<HTMLDivElement>(null);
@@ -70,6 +70,7 @@ export function ForecastChart({
     return () => observer.disconnect();
   }, []);
 
+  const why = what === "run" ? runReasonText : reasonText;
   const dots = forecasts.map((f): Dot => ({
     id: f.forecast_id,
     at: parseTime(f.as_of) ?? 0,
@@ -82,7 +83,7 @@ export function ForecastChart({
       <p className="muted">
         {dots.length === 0
           ? `No forecast of this ${what} is stored. Forecasts are stored while somebody looks at it or asks for one.`
-          : `All ${dots.length} stored forecasts were without an estimate. ${reasonText(dots.at(-1)?.reason ?? null)}`}
+          : `${dots.length === 1 ? "The only stored forecast" : `None of the ${dots.length} stored forecasts`} gave ${dots.length === 1 ? "no" : "an"} estimate. ${why(dots.at(-1)?.reason ?? null)}`}
       </p>
     );
   }
@@ -129,7 +130,7 @@ export function ForecastChart({
     setAt(next);
   };
   const describe = (d: Dot): string => {
-    if (d.window === null) return reasonText(d.reason);
+    if (d.window === null) return why(d.reason);
     return `finish ${windowText(d.window, d.at, zone)}`;
   };
   const off = (d: Dot): string | null => {
@@ -274,7 +275,7 @@ export function ForecastChart({
               {chosen.window === null ? "No estimate" : windowText(chosen.window, chosen.at, zone)}
             </strong>
             <span>forecast at {formatClock(chosen.at, zone, true)}</span>
-            {chosen.window === null && <span>{reasonText(chosen.reason)}</span>}
+            {chosen.window === null && <span>{why(chosen.reason)}</span>}
             {off(chosen) && <span>{off(chosen)}</span>}
           </div>
         )}
@@ -309,9 +310,7 @@ export function ForecastChart({
                   <td className="figures">
                     <Time at={d.at} seconds />
                   </td>
-                  <td>
-                    {d.window === null ? reasonText(d.reason) : windowText(d.window, d.at, zone)}
-                  </td>
+                  <td>{d.window === null ? why(d.reason) : windowText(d.window, d.at, zone)}</td>
                   <td className="figures">
                     {d.window === null ? "—" : <Time at={d.window.middle} seconds />}
                   </td>

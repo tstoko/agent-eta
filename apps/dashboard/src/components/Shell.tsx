@@ -61,11 +61,9 @@ export function Shell({
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   useEffect(() => {
-    const heading = main.current?.querySelector("h1");
-    document.title = `${heading?.textContent ?? "Dashboard"} · Agent ETA`;
     // A new page: assistive technology continues at its heading. Not on the first load.
     if (first.current) first.current = false;
-    else heading?.focus({ preventScroll: true });
+    else main.current?.querySelector("h1")?.focus({ preventScroll: true });
   }, [path]);
 
   const nav = [

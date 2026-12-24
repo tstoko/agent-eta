@@ -6,6 +6,7 @@ const pad = (n: number): string => String(n).padStart(2, "0");
 
 /** `42s`, `12m 03s`, `1h 04m`, `3d 02h`. */
 export function formatDuration(seconds: number): string {
+  if (seconds > 0 && seconds < 1) return "<1s";
   const total = Math.max(0, Math.floor(seconds));
   if (total < 60) return `${total}s`;
   if (total < 3600) return `${Math.floor(total / 60)}m ${pad(total % 60)}s`;
@@ -78,9 +79,18 @@ export function formatFull(at: number, zone: Zone): string {
   return `${text} ${zone === "utc" ? "UTC" : "local time"}`;
 }
 
-/** `14:30–14:35`. Seconds only if the range is too narrow to be seen without them. */
+const MINUTE = 60_000;
+
+/**
+ * `14:30–14:35`. Seconds only for a narrow range within the next minutes; otherwise whole minutes,
+ * rounded outwards, so that the range shown contains the computed one.
+ */
 export function formatWindow(from: number, to: number, now: number, zone: Zone): string {
-  const seconds = to - from < 120_000 && Math.abs(to - now) < 3_600_000;
+  const seconds = to - from < 2 * MINUTE && Math.abs(to - now) < 3 * MINUTE;
+  if (!seconds) {
+    from = Math.floor(from / MINUTE) * MINUTE;
+    to = Math.ceil(to / MINUTE) * MINUTE;
+  }
   const start = formatMoment(from, now, zone, seconds);
   const sameDay = formatDay(from, zone) === formatDay(to, zone);
   const end = sameDay ? formatClock(to, zone, seconds) : formatMoment(to, now, zone, seconds);

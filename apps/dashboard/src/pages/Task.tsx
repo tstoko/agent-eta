@@ -9,7 +9,16 @@ import type {
 import { Events } from "../components/Events.tsx";
 import { ForecastChart } from "../components/ForecastChart.tsx";
 import { Elapsed, Limits, Silence } from "../components/estimates.tsx";
-import { Fact, Loaded, Notice, Section, StateBadge, Ticking, Time } from "../components/ui.tsx";
+import {
+  Heading,
+  Fact,
+  Loaded,
+  Notice,
+  Section,
+  StateBadge,
+  Ticking,
+  Time,
+} from "../components/ui.tsx";
 import {
   RANGE_DEFINITION,
   confidenceText,
@@ -49,7 +58,7 @@ export function TaskPage({ id }: { id: string }): ReactNode {
         <Link to={paths.tasks}>Tasks</Link>
       </p>
       <div className="title">
-        <h1 tabIndex={-1}>{task.data ? taskName(task.data) : shortId(id)}</h1>
+        <Heading>{task.data ? taskName(task.data) : shortId(id)}</Heading>
         {task.data && (
           <StateBadge
             state={stateOf(task.data)}

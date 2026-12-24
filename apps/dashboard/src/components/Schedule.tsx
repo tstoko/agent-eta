@@ -1,6 +1,6 @@
 /** Every step with its times, as a table with a time line in the last column. */
 import type { ReactNode } from "react";
-import { windowOf, windowText, reasonText, type Window } from "../lib/estimate.ts";
+import { canStartNow, shortReason, windowOf, windowText, type Window } from "../lib/estimate.ts";
 import { Link, paths } from "../lib/router.tsx";
 import { useSession } from "../lib/session.tsx";
 import { hasEnded, stateOf } from "../lib/state.ts";
@@ -17,14 +17,17 @@ interface Row {
   finish: Window | null;
 }
 
+/** In order of start, real or expected; those without either last, in the order of the graph. */
 export function rowsOf(steps: readonly Step[]): Row[] {
-  return steps.map((step) => ({
+  const rows = steps.map((step) => ({
     step,
     started: parseTime(step.started_at),
     finished: parseTime(step.finished_at),
     start: windowOf(step.forecast?.predicted_start_at),
     finish: windowOf(step.forecast?.predicted_finish_at),
   }));
+  const begins = (r: Row): number => r.started ?? r.start?.middle ?? Number.MAX_VALUE;
+  return rows.sort((a, b) => begins(a) - begins(b));
 }
 
 /** The time shown: from the first start to the latest expected finish. */
@@ -153,7 +156,11 @@ export function Schedule({
                   {started !== null ? (
                     <Time at={started} seconds={withSeconds} />
                   ) : start !== null && !ended ? (
-                    <span className="expected">about {windowText(start, now, zone)}</span>
+                    <span>
+                      {canStartNow(start, now)
+                        ? "Can start now"
+                        : `about ${windowText(start, now, zone)}`}
+                    </span>
                   ) : (
                     "—"
                   )}
@@ -162,7 +169,7 @@ export function Schedule({
                   {finished !== null ? (
                     <Time at={finished} seconds={withSeconds} />
                   ) : finish !== null && !ended ? (
-                    <span className="expected">{windowText(finish, now, zone)}</span>
+                    <span>{windowText(finish, now, zone)}</span>
                   ) : ended || !open ? (
                     "—"
                   ) : (
@@ -171,7 +178,7 @@ export function Schedule({
                         ? "Not observed"
                         : step.forecast === null
                           ? "Updating…"
-                          : reasonText(step.forecast.reason_detail)}
+                          : shortReason(step.forecast.reason_detail)}
                     </span>
                   )}
                 </td>

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { segment } from "../api/client.ts";
 import type {
+  BottleneckOut,
   RunForecastHistory,
   RunList,
   WorkflowDetail,
@@ -12,6 +13,7 @@ import { Graph } from "../components/Graph.tsx";
 import { Schedule } from "../components/Schedule.tsx";
 import { Limits } from "../components/estimates.tsx";
 import {
+  Heading,
   Empty,
   Fact,
   Loaded,
@@ -27,6 +29,7 @@ import {
   confidenceText,
   reasonText,
   remainingText,
+  runReasonText,
   windowOf,
   windowText,
 } from "../lib/estimate.ts";
@@ -34,7 +37,7 @@ import { Link, paths, useLocation } from "../lib/router.tsx";
 import { useFollow, useResource, useSession } from "../lib/session.tsx";
 import { hasEnded, shortId, stateOf, stateOfRun, sourceLabel, typeLabel } from "../lib/state.ts";
 import { percent } from "../lib/stats.ts";
-import { combine, refName, waitsFor, type Step, type StepEdge } from "../lib/steps.ts";
+import { combine, refId, refName, waitsFor, type Step, type StepEdge } from "../lib/steps.ts";
 import { formatAbout, formatDuration, formatMoment, parseTime, plural } from "../lib/time.ts";
 
 /** Another viewer's forecast may be this old if nothing was reported since. */
@@ -59,7 +62,7 @@ export function WorkflowPage({ id }: { id: string }): ReactNode {
         <Link to={paths.workflows}>Workflows</Link>
       </p>
       <div className="title">
-        <h1 tabIndex={-1}>{data?.name ?? id}</h1>
+        <Heading>{data?.name ?? id}</Heading>
         {data?.run && <StateBadge state={stateOfRun(data.run.status, data.tasks)} />}
         {(runs.data?.items.length ?? 0) > 0 && (
           <RunChoice
@@ -281,8 +284,11 @@ function Summary({
     headline = (
       <>
         <p className="hero quiet">No estimate for the whole run</p>
-        <p>{reasonText(forecast.reason_detail)}</p>
-        <Limits limits={forecast.limited_by} />
+        {forecast.limited_by.length === 0 ? (
+          <p>{runReasonText(forecast.reason_detail)}</p>
+        ) : (
+          <Limits limits={forecast.limited_by} />
+        )}
       </>
     );
   } else {
@@ -433,6 +439,14 @@ function StepDetail({
 }
 
 function Delays({ forecast }: { forecast: WorkflowForecastOut }): ReactNode {
+  const limits = new Map(forecast.limited_by.map((l) => [refId(l), l.reason_detail]));
+  const note = (b: BottleneckOut): string | null => {
+    const limit = limits.get(refId(b));
+    if (limit !== undefined) return reasonText(limit);
+    return b.critical_seconds >= 1
+      ? `adds about ${formatAbout(b.critical_seconds)} on average`
+      : null;
+  };
   const top = forecast.bottlenecks.filter((b) => b.criticality >= 0.005).slice(0, 5);
   return (
     <Section title="Most likely to delay the finish">
@@ -452,11 +466,7 @@ function Delays({ forecast }: { forecast: WorkflowForecastOut }): ReactNode {
                   <span style={{ width: `${b.criticality * 100}%` }} />
                 </span>
                 <span className="figures">{percent(b.criticality)}</span>
-                <span className="muted sub">
-                  {b.critical_seconds > 0
-                    ? `adds about ${formatAbout(b.critical_seconds)} on average`
-                    : "its own time is not known"}
-                </span>
+                <span className="muted sub">{note(b)}</span>
               </li>
             ))}
           </ol>

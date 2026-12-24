@@ -7,7 +7,7 @@ import type {
   WorkflowTaskForecast,
   WorkflowTaskState,
 } from "../api/types.ts";
-import { hasEnded, stateOf } from "./state.ts";
+import { stateOf } from "./state.ts";
 
 interface Ref {
   task_id: string | null;
@@ -46,7 +46,7 @@ export function combine(
       id,
       name: refName(task),
       forecast: same ? f : null,
-      onPath: path.has(id) && !hasEnded(task.status),
+      onPath: path.has(id) && !["completed", "cancelled"].includes(task.status),
     };
   });
   const active = new Set(steps.filter((s) => s.onPath).map((s) => s.id));

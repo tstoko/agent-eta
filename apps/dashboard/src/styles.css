@@ -551,6 +551,13 @@ th[scope="row"] .sub {
   gap: 12px 20px;
   align-content: start;
 }
+.facts + .columns {
+  margin: 20px 0 8px;
+}
+.card p + table,
+.card table + p {
+  margin-top: 10px;
+}
 .fact dt {
   font-size: 12.5px;
   color: var(--muted);
@@ -594,6 +601,10 @@ th[scope="row"] .sub {
   max-height: 640px;
   border-radius: 8px;
 }
+/* The scaled plane still takes its full size otherwise. */
+.graph-size {
+  overflow: hidden;
+}
 .graph-plane {
   position: relative;
   transform-origin: 0 0;
@@ -626,9 +637,8 @@ th[scope="row"] .sub {
 .node {
   position: absolute;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  gap: 1px 8px;
   padding: 6px 10px;
   text-align: left;
   border: 1px solid var(--control-line);
@@ -654,15 +664,9 @@ th[scope="row"] .sub {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.node-state {
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-  align-self: center;
-}
 .node-line {
-  grid-column: 1 / -1;
   font-size: 12.5px;
+  line-height: 1.35;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -677,6 +681,10 @@ th[scope="row"] .sub {
 }
 .step-detail .state {
   margin: 0 8px;
+  vertical-align: top;
+}
+.step-detail p + p {
+  margin-top: 2px;
 }
 
 /* --- schedule ---------------------------------------------------------------------------- */
@@ -685,9 +693,21 @@ th[scope="row"] .sub {
   padding-top: 7px;
   padding-bottom: 7px;
 }
+/* Fixed, so that columns do not jump when a state or time changes. */
+.schedule {
+  table-layout: fixed;
+}
+.schedule th:nth-child(-n + 2) {
+  width: 14%;
+}
+.schedule th:nth-child(3) {
+  width: 17%;
+}
+.schedule th:nth-child(4) {
+  width: 17%;
+}
 .schedule td.line-cell,
 .schedule th.line-head {
-  width: 42%;
   padding-right: 0;
 }
 .axis,
@@ -761,9 +781,6 @@ th[scope="row"] .sub {
 }
 .schedule + .legend {
   margin-top: 8px;
-}
-.expected {
-  color: var(--ink);
 }
 
 /* --- feed and meters --------------------------------------------------------------------- */
@@ -993,18 +1010,20 @@ th[scope="row"] .sub {
     padding: 2px 0;
   }
   table.stack td[data-label] {
-    display: grid;
-    grid-template-columns: 112px minmax(0, 1fr);
-    gap: 10px;
+    position: relative;
+    padding-left: 122px;
+    min-height: 25px;
+  }
+  table.stack td.blank {
+    display: none;
   }
   table.stack td[data-label]::before {
     content: attr(data-label);
-    grid-row: 1 / span 9;
+    position: absolute;
+    left: 0;
+    width: 112px;
     font-size: 12.5px;
     color: var(--muted);
-  }
-  table.stack td[data-label] > * {
-    grid-column: 2;
   }
   .schedule .line-cell {
     padding-top: 6px;

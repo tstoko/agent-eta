@@ -4,7 +4,16 @@ import type { RunDetail, RunForecastHistory, TaskList } from "../api/types.ts";
 import { Events } from "../components/Events.tsx";
 import { ForecastChart } from "../components/ForecastChart.tsx";
 import { TaskTable } from "../components/TaskTable.tsx";
-import { Empty, Fact, Loaded, Pager, Section, StateBadge, Time } from "../components/ui.tsx";
+import {
+  Heading,
+  Empty,
+  Fact,
+  Loaded,
+  Pager,
+  Section,
+  StateBadge,
+  Time,
+} from "../components/ui.tsx";
 import { useTaskForecasts } from "../lib/forecasts.ts";
 import { Link, paths, useLocation } from "../lib/router.tsx";
 import { useFollow, useResource, useSession } from "../lib/session.tsx";
@@ -39,7 +48,7 @@ export function RunPage({ id }: { id: string }): ReactNode {
         <Link to={paths.tasks}>Tasks</Link>
       </p>
       <div className="title">
-        <h1 tabIndex={-1}>Run {shortId(id)}</h1>
+        <Heading>{`Run ${shortId(id)}`}</Heading>
         {run.data && <StateBadge state={stateOfRun(run.data.status, run.data.tasks)} />}
       </div>
       <Loaded of={run} what="run">

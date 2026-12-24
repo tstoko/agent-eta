@@ -1,5 +1,5 @@
 /** Small pieces used everywhere. */
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, type ReactNode } from "react";
 import type { ApiError } from "../api/client.ts";
 import { useNow, useSession, type Resource } from "../lib/session.tsx";
 import type { StateView } from "../lib/state.ts";
@@ -47,6 +47,14 @@ export function Time({ at, seconds }: { at: string | number; seconds?: boolean }
       {formatMoment(ms, clock.now(), zone, seconds)}
     </time>
   );
+}
+
+/** Name of the page, also in the window's title. Takes the focus after moving to a new page. */
+export function Heading({ children }: { children: string }): ReactNode {
+  useEffect(() => {
+    document.title = `${children} · Agent ETA`;
+  }, [children]);
+  return <h1 tabIndex={-1}>{children}</h1>;
 }
 
 export function Section({

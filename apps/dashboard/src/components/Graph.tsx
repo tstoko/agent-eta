@@ -1,6 +1,6 @@
 /** The dependency graph. The schedule below it holds the same information as a table. */
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { reasonText, windowOf, windowText } from "../lib/estimate.ts";
+import { canStartNow, reasonText, shortReason, windowOf, windowText } from "../lib/estimate.ts";
 import { layoutGraph, pathOf, type Size } from "../lib/graph.ts";
 import { useSession } from "../lib/session.tsx";
 import { hasEnded, stateOf } from "../lib/state.ts";
@@ -8,7 +8,7 @@ import type { Step, StepEdge } from "../lib/steps.ts";
 import { formatDuration, parseTime } from "../lib/time.ts";
 import { StateIcon } from "./ui.tsx";
 
-const SIZE: Size = { width: 196, height: 66, gapX: 44, gapY: 16 };
+const SIZE: Size = { width: 196, height: 72, gapX: 44, gapY: 16 };
 const MARGIN = 10;
 const SMALLEST = 0.5;
 
@@ -25,9 +25,11 @@ export function stepLine(step: Step, now: number, zone: "local" | "utc"): string
   if (f === null) return "Updating…";
   const start = windowOf(f.predicted_start_at);
   const finish = windowOf(f.predicted_finish_at);
-  if (step.status !== "running" && start !== null) return `Starts ${windowText(start, now, zone)}`;
+  if (step.status !== "running" && start !== null) {
+    return canStartNow(start, now) ? "Can start now" : `Starts ${windowText(start, now, zone)}`;
+  }
   if (finish !== null) return `Done ${windowText(finish, now, zone)}`;
-  return f.reason_detail === "upstream_failed" ? "Held up by a failure" : "No estimate";
+  return shortReason(f.reason_detail);
 }
 
 export function Graph({
@@ -111,7 +113,7 @@ export function Graph({
         aria-label="Dependency graph, from first steps on the left to last on the right"
         tabIndex={width * scale > room ? 0 : -1}
       >
-        <div style={{ width: width * scale, height: height * scale }}>
+        <div className="graph-size" style={{ width: width * scale, height: height * scale }}>
           <div className="graph-plane" style={{ width, height, transform: `scale(${scale})` }}>
             <svg width={width} height={height} aria-hidden="true">
               <defs>
@@ -179,9 +181,10 @@ export function Graph({
                     <StateIcon name={state.icon} />
                     <span className="clip">{step.name}</span>
                   </span>
-                  <span className="node-state">
+                  <span className="node-line">
                     {hasEnded(step.status) || step.end_reason ? "" : state.label}
-                    {step.attempt > 1 && ` · attempt ${step.attempt}`}
+                    {step.attempt > 1 &&
+                      `${hasEnded(step.status) || step.end_reason ? "A" : " · a"}ttempt ${step.attempt}`}
                   </span>
                   <span className="node-line">{stepLine(step, now, zone)}</span>
                   {step.onPath && (
