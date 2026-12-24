@@ -33,7 +33,7 @@ made on splits inside the training period.
 
 ## Consequences
 - `PREDICTOR_VERSION` is 0.2.0. The method name and the public interface stay; new fields are optional.
-- The live API gains nothing from decision 1 until it passes the run id as `group`, for history and for the
-  task. It should then treat `same_group` as a specific cohort in its confidence label.
+- The live API passes the run id as `group`, treats `same_group` as a specific cohort in its confidence label
+  and says how many runs the evidence comes from. (Added when this work was merged with M3.)
 - `LevelEvidence.effective_sample_size` and `share` describe the elapsed time of the forecast, not the start.
 - `prepare(...).at(e)` and `at(0).distribution.condition(e)` can differ slightly. The first is the forecast.

@@ -114,7 +114,7 @@ class CohortLevelOut(BaseModel):
     n_stopped: int
     n_unfinished: int
     effective_sample_size: float
-    #: Share of the pooled estimate before conditioning on elapsed time.
+    #: Share of the pooled estimate at the elapsed time of this forecast.
     share: float
 
 
@@ -126,6 +126,9 @@ class CohortOut(BaseModel):
     n_stopped: int
     #: Executions still open, used only as "lasts at least this long".
     n_unfinished: int
+    #: Distinct runs the completed executions come from. Those of one run are related, which the
+    #: effective sample size does not discount.
+    n_groups: int
     levels: list[CohortLevelOut]
     nearest_models: list[str]
 

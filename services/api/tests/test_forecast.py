@@ -20,6 +20,7 @@ from eta_api.models import (
     Prediction,
     Task,
 )
+from eta_predictor import PREDICTOR_VERSION
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import func, inspect, select, text, update
@@ -79,7 +80,8 @@ def history(
 
 
 def start(at: float = DAY, task_id: str = "live", **kw: Any) -> dict[str, Any]:
-    return ev("task_started", task_id=task_id, run_id=f"run_{task_id}", at=at, **{**KIND, **kw})
+    where = {"task_id": task_id, "run_id": f"run_{task_id}", **KIND, **kw}
+    return ev("task_started", at=at, **where)
 
 
 def get(c: TestClient, h: Headers, task: str = "live", q: str = "0.5,0.8,0.9") -> dict[str, Any]:
@@ -441,11 +443,36 @@ def test_every_forecast_is_stored_with_its_evidence(
         assert set(p.remaining_seconds) >= {"p10", "p20", "p50", "p80", "p90"}
         assert p.features["numeric"] == {"input_tokens": 77}
         assert p.cohort["level"] == "exact_model" and p.cohort["levels"][0]["n_completed"] == 20
-        assert (p.method, p.predictor_version) == ("similarity_survival_v1", "0.1.0")
+        assert (p.method, p.predictor_version) == ("similarity_survival_v1", PREDICTOR_VERSION)
         assert p.config["min_effective_sample_size"] == 5
         refused = s.get(Prediction, g["prediction_id"])
         assert refused is not None and refused.reason == "insufficient_history"
         assert refused.remaining_seconds["p50"] is None
+
+
+def test_a_runs_own_earlier_tasks_are_the_closest_history(
+    api: TestClient, workspace: MakeWs, clock: Clock
+) -> None:
+    h = workspace("wk_a")
+    slow_run = history(10, lambda i: 300.0 + i, prefix="s", run_id="run_slow")
+    post(
+        api,
+        h,
+        [
+            *history(20, lambda i: 60.0 + i),
+            *slow_run,
+            start(task_id="in_slow_run", run_id="run_slow"),
+            start(task_id="in_new_run", run_id="run_new"),
+        ],
+    )
+    clock.at = DAY + 1
+    same, new = get(api, h, "in_slow_run"), get(api, h, "in_new_run")
+    assert same["cohort"]["level"] == "same_group"
+    assert new["cohort"]["level"] == "exact_model"
+    assert same["remaining_seconds"]["p50"] > new["remaining_seconds"]["p50"] + 60
+    # 30 executions, but only 21 separate runs: said, because rows of one run are related.
+    assert same["cohort"]["n_groups"] == new["cohort"]["n_groups"] == 21
+    assert "30 comparable completed tasks from 21 runs" in new["confidence_reason"]
 
 
 def test_snapshots_are_immutable(api: TestClient, workspace: MakeWs, db: Database) -> None:

@@ -20,7 +20,8 @@ together (`team`).
 | 3. Why are long-running tools forecast badly? | Partly the 2,000-row cap, partly pooling before conditioning | cap 5,000; condition first |
 | 4. Median error and `n_eff`? | The median missed what the session knows. Correcting `n_eff` for related rows did harm. | own-session cohort; `n_groups` reported |
 
-**The live API does not benefit from the main change yet:** it has to pass the run id as `group`.
+The live API passes the run id as `group` since the merge with M3 (ADR 0005). How much live forecasts gain is
+not measured.
 
 ## 1. Unseen models
 

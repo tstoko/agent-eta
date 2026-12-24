@@ -45,7 +45,7 @@ ONE_AT_A_TIME: Final = Lock()
 _MEDIUM_MIN_SCORED = 30
 _MEDIUM_MIN_N_EFF = 20.0
 _MEDIUM_P80_COVERAGE = (0.7, 0.9)
-_SPECIFIC_LEVELS = frozenset({"exact_model", "provider_task"})
+_SPECIFIC_LEVELS = frozenset({"same_group", "exact_model", "provider_task"})
 #: Most recent forecasts read for calibration.
 CALIBRATION_LIMIT = 20_000
 #: Recent forecasts consulted for the confidence label of a new one.
@@ -119,6 +119,9 @@ def describe(task: Task) -> dict[str, Any]:
         "model_id": task.model_id,
         "numeric": features,
         "categorical": categorical,
+        # Tasks of one run share a machine, a project and a moment: its own earlier tasks are the
+        # closest history there is.
+        "group": task.run_id,
     }
 
 
@@ -152,6 +155,7 @@ _HISTORY_COLUMNS: Final = tuple(
     getattr(Task, name)
     for name in (
         "task_id",
+        "run_id",
         "task_type",
         "status",
         "attempt",
@@ -229,7 +233,8 @@ def _confidence(
     if f.distribution is None or reason in ("blocked", "insufficient_history"):
         return "none", "no forecast: " + (detail or f.detail or "unknown").replace("_", " ")
     size = (
-        f"{f.n_completed} comparable completed tasks "
+        f"{f.n_completed} comparable completed tasks from {f.n_groups} "
+        f"{'run' if f.n_groups == 1 else 'runs'} "
         f"(effective sample size {f.effective_sample_size:.1f}, cohort {f.cohort_level})"
     )
     rows, _ = _read_predictions(
@@ -425,6 +430,7 @@ def _cohort(f: Forecast) -> dict[str, Any]:
         "n_completed": f.n_completed,
         "n_stopped": f.n_stopped,
         "n_unfinished": f.n_unfinished,
+        "n_groups": f.n_groups,
         "levels": [asdict(e) for e in f.levels],
         "nearest_models": list(f.nearest_models),
     }

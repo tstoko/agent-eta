@@ -971,6 +971,10 @@
             "type": "integer",
             "title": "N Unfinished"
           },
+          "n_groups": {
+            "type": "integer",
+            "title": "N Groups"
+          },
           "levels": {
             "items": {
               "$ref": "#/components/schemas/CohortLevelOut"
@@ -992,6 +996,7 @@
           "n_completed",
           "n_stopped",
           "n_unfinished",
+          "n_groups",
           "levels",
           "nearest_models"
         ],
