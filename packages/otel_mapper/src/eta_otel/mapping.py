@@ -226,8 +226,13 @@ def task_id_of(trace_id: str, span_id: str) -> str:
 
 
 def _event_id(span: SpanRecord, event_type: str, extra: str = "") -> str:
-    """The same span always gives the same id, so sending a trace twice changes nothing."""
-    key = "|".join((span.trace_id, span.span_id, event_type, extra))
+    """The same span always gives the same id, so sending a trace twice changes nothing.
+
+    A task ends once, so its end has one id whatever the outcome: a second report that differs
+    (a file cannot show a cancellation that live capture saw) is refused as a conflict.
+    """
+    ending = event_type in ("task_completed", "task_failed", "task_cancelled")
+    key = "|".join((span.trace_id, span.span_id, "task_end" if ending else event_type, extra))
     return "otel-" + hashlib.sha256(key.encode()).hexdigest()[:40]
 
 
@@ -255,8 +260,9 @@ def _event(
         "source_confidence": "instrumented",
         "event_type": event_type,
         "occurred_at": at,
-        # A span does not say when it was observed, and a value from this machine's clock would
-        # differ on every import.
+        # A span does not say when it was observed. The server stamps ``received_at`` itself,
+        # which keeps the arrival time. This machine's clock here would make every re-import
+        # differ from the stored event: a conflict instead of a duplicate.
         "observed_at": at,
         "sequence": sequence,
         **{k: v for k, v in fields.items() if v is not None},

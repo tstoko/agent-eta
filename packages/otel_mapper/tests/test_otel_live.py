@@ -8,7 +8,7 @@ import time
 from typing import Any
 
 import pytest
-from eta_otel import MappingConfig, map_spans
+from eta_otel import CAPABILITIES, MappingConfig, map_spans
 from eta_otel.live import EtaSpanProcessor
 from eta_otel.otlp import parse_otlp_json
 from opentelemetry.trace import Link, StatusCode
@@ -96,6 +96,39 @@ def test_cancelled_work_is_not_recorded_as_completed() -> None:
     ends = [e["event_type"] for e in stub.events if e["sequence"] >= 2]
     assert ends == ["task_cancelled", "task_cancelled", "run_completed"]
     assert stub.events[-1]["status"] == "cancelled"
+
+    # A file of the same spans cannot show the cancellation. Its end events carry the same ids,
+    # so the server keeps the first and reports a conflict instead of holding two endings.
+    imported = map_spans(parse_otlp_json(otlp_json(memory)).spans).events
+    file_ends = [e for e in imported if e["sequence"] >= 2]
+    assert {e["event_type"] for e in file_ends} == {"task_completed", "run_completed"}
+    live_ids = {e["event_id"] for e in stub.events if e["sequence"] >= 2}
+    assert {e["event_id"] for e in file_ends} == live_ids
+
+
+def test_an_error_the_span_never_recorded_cannot_be_seen() -> None:
+    """A limit, declared in CAPABILITIES: a span ended by hand says only what was set on it."""
+    with stub_backend() as stub, Client(stub.url) as eta:
+        tracer_provider, _ = provider(EtaSpanProcessor(eta))
+        span = tracer_provider.get_tracer("t").start_span("c", attributes=CHAT)
+        with pytest.raises(ValueError, match="unrecorded"):
+            try:
+                raise ValueError("unrecorded")
+            finally:
+                span.end()
+        eta.flush()
+    assert "task_completed" in [e["event_type"] for e in stub.events]
+    assert any("did not record" in item and "completed" in item for item in CAPABILITIES.cannot)
+
+
+def test_a_span_that_never_ends_is_never_completed() -> None:
+    with stub_backend() as stub, Client(stub.url) as eta:
+        processor = EtaSpanProcessor(eta)
+        tracer_provider, _ = provider(processor)
+        tracer = tracer_provider.get_tracer("t")
+        tracer.start_span("a", attributes=AGENT)
+        processor.shutdown()
+    assert [e["event_type"] for e in stub.events] == ["run_started", "task_started"]
 
 
 def test_work_done_while_handling_an_earlier_cancellation_is_not_cancelled() -> None:

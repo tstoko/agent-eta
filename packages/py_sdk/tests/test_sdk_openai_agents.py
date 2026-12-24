@@ -20,8 +20,10 @@ from agents import (
     RunConfig,
     RunContextWrapper,
     Runner,
+    ToolGuardrailFunctionOutput,
     function_tool,
     input_guardrail,
+    tool_input_guardrail,
 )
 from agents.items import ModelResponse, TResponseInputItem
 from agents.models.interface import Model
@@ -423,6 +425,116 @@ def test_a_run_waiting_for_approval_is_waiting_and_resumes_as_the_same_tasks() -
         active = tasks["agent_run:a"].active_duration_seconds
         assert active is not None and active < 0.25  # the wait is not counted as work
         assert tasks["agent_run:a"].waiting_seconds >= 0.3
+
+
+@tool_input_guardrail
+def refuse_input(data: Any) -> ToolGuardrailFunctionOutput:
+    return ToolGuardrailFunctionOutput.reject_content(SECRET)
+
+
+@function_tool(tool_input_guardrails=[refuse_input])
+def screened() -> str:
+    return SECRET
+
+
+def test_a_tool_call_refused_by_its_guardrail_is_not_a_wait_for_approval() -> None:
+    agent = Agent(
+        name="a",
+        tools=[screened],
+        tool_use_behavior="stop_on_first_tool",
+        model=FakeModel([call("screened")]),
+    )
+    with recording() as rec:
+        asyncio.run(Runner.run(agent, "p"))
+        rec.assert_no_content()
+        statuses = rec.statuses()
+        assert "tool_call:screened" not in statuses  # it never ran
+        assert statuses["agent_run:a"] == "completed"
+        assert rec.run_status() == "completed"
+
+
+def test_without_sensitive_data_a_pause_for_approval_is_still_a_wait() -> None:
+    agent = Agent(name="a", tools=[guarded], model=FakeModel([call("guarded")]))
+    with recording() as rec:
+        config = RunConfig(trace_include_sensitive_data=False)
+        asyncio.run(Runner.run(agent, "p", run_config=config))
+        assert rec.statuses()["agent_run:a"] == "waiting"
+        assert rec.run_status() == "running"
+
+
+def asks_inner(*turns: Any) -> Any:
+    inner = Agent(name="inner", tools=[guarded], model=FakeModel(*turns))
+    return inner.as_tool(tool_name="ask_inner", tool_description="asks")
+
+
+@pytest.mark.parametrize("calls", [1, 2])
+def test_an_agent_tool_paused_for_approval_finishes_when_resumed(calls: int) -> None:
+    inner_turns = [[call("guarded", call_id=f"i{i}")] for i in range(calls)]
+    tool = asks_inner(*inner_turns, *(say() for _ in range(calls)))
+    asks = [call("ask_inner", '{"input": "q"}', call_id=f"o{i}") for i in range(calls)]
+    outer = Agent(name="outer", tools=[tool], model=FakeModel(asks, say()))
+
+    with recording() as rec:
+        result = asyncio.run(Runner.run(outer, "p"))
+        assert len(result.interruptions) == calls
+        paused = [s for n, s in rec.tasks().items() if n.startswith("tool_call:ask_inner")]
+        assert [s.status.value for s in paused] == ["waiting"] * calls
+
+        time.sleep(0.3)
+        state = result.to_state()
+        for interruption in result.interruptions:
+            state.approve(interruption)
+        result = asyncio.run(Runner.run(outer, state))
+        assert not result.interruptions
+        rec.assert_no_content()
+        tasks = rec.tasks()
+        assert {n: s.status.value for n, s in tasks.items() if s.status.value != "completed"} == {}
+        assert rec.run_status() == "completed"
+        resumed = [s for n, s in tasks.items() if n.startswith("tool_call:ask_inner")]
+        assert {s.task_id for s in resumed} == {s.task_id for s in paused}
+        for state in resumed:
+            assert state.active_duration_seconds is not None
+            assert state.active_duration_seconds < 0.25 and state.waiting_seconds >= 0.3
+
+
+def test_a_resumed_run_that_then_fails_is_failed() -> None:
+    agent = Agent(
+        name="a", tools=[guarded], model=FakeModel([call("guarded")], RuntimeError(SECRET))
+    )
+    with recording() as rec:
+        result = asyncio.run(Runner.run(agent, "p"))
+        state = result.to_state()
+        state.approve(result.interruptions[0])
+        with pytest.raises(Exception, match=SECRET):
+            asyncio.run(Runner.run(agent, state))
+        assert rec.statuses()["agent_run:a"] == "failed"
+        assert rec.run_status() == "failed"
+
+
+def test_a_tool_that_raises_cancellation_itself_is_cancelled_not_failed() -> None:
+    @function_tool
+    async def gives_up() -> str:
+        raise asyncio.CancelledError
+
+    agent = Agent(name="a", tools=[gives_up], model=FakeModel([call("gives_up")], say()))
+    with recording() as rec:
+        asyncio.run(Runner.run(agent, "p"))
+        assert rec.statuses()["tool_call:gives_up"] == "cancelled"
+
+
+def test_a_timeout_the_sdk_turns_into_a_result_looks_completed() -> None:
+    """A limit of the source, declared in CAPABILITIES: the span carries no error."""
+
+    @function_tool(timeout=0.05)
+    async def too_slow() -> str:
+        await asyncio.sleep(1)
+        return "x"
+
+    agent = Agent(name="a", tools=[too_slow], model=FakeModel([call("too_slow")], say()))
+    with recording() as rec:
+        asyncio.run(Runner.run(agent, "p"))
+        assert rec.statuses()["tool_call:too_slow"] == "completed"
+    assert any("timeout_behavior" in item for item in CAPABILITIES.cannot)
 
 
 def test_an_agent_used_as_a_tool_nests_below_the_tool() -> None:

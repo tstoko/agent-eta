@@ -9,9 +9,12 @@
     add_trace_processor(EtaTracingProcessor(Client("http://127.0.0.1:8000")))
 
 The processor only adds itself: your other processors, including the SDK's default exporter to
-OpenAI, stay as they are. It sends to the client's server and nowhere else, and reads names,
-ids, times, model names and token counts. Inputs, outputs, tool arguments, error messages,
-trace metadata and group ids are never read. Install with ``universal-eta[openai-agents]``.
+OpenAI, stay as they are. It sends to the client's server and nowhere else. It sends ids, times,
+model names, token counts, exception class names, and the names you gave your trace, agents and
+tools. Inputs, outputs, tool arguments, error messages, trace metadata and group ids are never
+sent. Two things are looked at without being kept: whether a tool span has an output at all (it
+tells a refused call from one waiting for approval), and whether its error message is one of the
+SDK's two fixed cancellation texts. Install with ``universal-eta[openai-agents]``.
 """
 
 from __future__ import annotations
@@ -41,8 +44,8 @@ if not hasattr(TracingProcessor, "on_local_tool_start"):  # pragma: no cover - o
 log = logging.getLogger("universal_eta")
 
 SOURCE_NAME = "openai-agents"
-#: The message the SDK puts on a tool span it cancels (a constant of the SDK, not content).
-_CANCELLED_TOOL = "Function span cancelled"
+#: The messages the SDK puts on a cancelled tool span (constants of the SDK, not content).
+_CANCELLED_TOOL = frozenset({"Function span cancelled", "Tool execution cancelled"})
 
 CAPABILITIES = Capabilities(
     source="OpenAI Agents SDK tracing",
@@ -56,14 +59,20 @@ CAPABILITIES = Capabilities(
         "tokens when the model's span reports usage",
         "model calls only for models that record a generation or response span",
         "a run waiting for tool approval is seen as waiting; resumed in the same process it "
-        "continues as the same task",
+        "continues as the same task, matched by name within the trace. Resumed elsewhere, or "
+        "never, the waiting tasks stay waiting",
         "cancellation is taken from the exception that ends a span",
     ),
     cannot=(
         "costs and provider names",
         "dependencies: handoffs and nesting are not scheduling dependencies",
         "hosted tools (web search, file search, code interpreter), which run at the provider",
-        "a tool that returns its error or timeout to the model as an ordinary result",
+        "a failure the tool's own code catches and returns as a result: recorded as completed",
+        "a tool timeout the SDK returns to the model as a result (timeout_behavior="
+        "'error_as_result', the default): the span carries no error, so it is recorded as "
+        "completed",
+        "with trace_include_sensitive_data=False, a tool call refused by an input guardrail in "
+        "the run's last turn: it looks like a pause for approval, so the run stays waiting",
         "guardrails, handoffs, custom, speech and MCP listing spans (not recorded as tasks)",
         "anything while tracing is disabled",
     ),
@@ -75,8 +84,8 @@ class _Run:
     workflow_id: str | None
     handling: BaseException | None = None
     ended: bool = False
-    #: ``(kind, name)`` -> task id of a task paused for approval.
-    waiting: dict[tuple[str, str], str] = field(default_factory=dict)
+    #: ``(kind, name)`` -> ids of the tasks paused for approval, oldest first.
+    waiting: dict[tuple[str, str], list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -247,7 +256,9 @@ class EtaTracingProcessor(TracingProcessor):
             tool = label_text(data.name, 200) or "tool"
             self._describe(node, "tool_call", tool[:100], agent_id=agent_id)
             node.attributes["tool_name"] = tool
-            if agent is not None and agent.runner_agent:
+            # A paused tool that runs again (an agent used as a tool) gets no tool-start call.
+            resumed = (kind, node.name) in self._run(run_id).waiting
+            if agent is not None and agent.runner_agent and not resumed:
                 return  # starts when the runner says so; see on_local_tool_start
         else:
             return  # guardrail, handoff, custom, ...: only passes nesting through
@@ -261,9 +272,11 @@ class EtaTracingProcessor(TracingProcessor):
 
     def _start_task(self, node: _Node, at: str | None) -> None:
         run = self._run(node.run_id)
-        if node.kind in ("agent", "task"):
+        if paused := run.waiting.get((node.kind, node.name)):
             # Resumed after approval: the same task goes on, and the pause is not its work.
-            node.task_id = run.waiting.pop((node.kind, node.name), node.task_id)
+            node.task_id = paused.pop(0)
+            if not paused:
+                del run.waiting[node.kind, node.name]
         node.started = True
         self._emit(node, run, "task_started", at)
 
@@ -276,8 +289,9 @@ class EtaTracingProcessor(TracingProcessor):
         node.handling = None
         run = self._run(node.run_id)
         if node.task_id is not None and not node.started:
-            # A tool call that never ran. Without an error it is waiting for approval.
-            if outcome == "completed":
+            # A tool call that never ran. With neither an error nor an output it is waiting
+            # for approval; one a guardrail refused has the refusal as its output.
+            if outcome == "completed" and getattr(span.span_data, "output", None) is None:
                 for around in self._chain(node.parent_span_id):
                     around.pending = True
             node.task_id = None
@@ -287,7 +301,7 @@ class EtaTracingProcessor(TracingProcessor):
         if node.kind in ("generation", "response"):
             self._read_model(node, span.span_data)
         if outcome == "completed" and node.pending:
-            run.waiting[node.kind, node.name] = node.task_id
+            run.waiting.setdefault((node.kind, node.name), []).append(node.task_id)
             for around in self._chain(node.parent_span_id):
                 around.pending = True
             self._emit(node, run, "task_waiting", _iso(span.ended_at))
@@ -382,7 +396,7 @@ def _outcome(ending_on: BaseException | None, handling: BaseException | None, er
     """
     raised = None if ending_on is handling else ending_on
     message = error.get("message") if isinstance(error, dict) else None
-    if message == _CANCELLED_TOOL or (raised is not None and not isinstance(raised, Exception)):
+    if message in _CANCELLED_TOOL or (raised is not None and not isinstance(raised, Exception)):
         return "cancelled"
     return "failed" if raised is not None or error else "completed"
 
