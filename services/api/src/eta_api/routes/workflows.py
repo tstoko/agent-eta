@@ -91,7 +91,7 @@ def get_workflows(
     session: SessionDep,
     now: Annotated[datetime, Depends(get_now)],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
 ) -> WorkflowList:
     """Declared workflows and those only seen in events, most recently active first, with their
     latest run and its last stored forecast. Computes nothing."""

@@ -131,7 +131,7 @@ def get_task_forecasts(
     principal: Reader,
     session: SessionDep,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
     spread: SpreadQuery = False,
 ) -> TaskForecastHistory:
     """Forecasts stored for this task while it was open, made for itself or as part of its
@@ -155,7 +155,7 @@ def get_run_forecasts(
     principal: Reader,
     session: SessionDep,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
     spread: SpreadQuery = False,
 ) -> RunForecastHistory:
     """Workflow forecasts stored for this run, why each differs from the one before, and the

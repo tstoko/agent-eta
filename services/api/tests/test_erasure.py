@@ -10,7 +10,6 @@ from typing import Any
 
 import pytest
 from conftest import T0, ev, key_for, make_client
-from eta_api import cli
 from eta_api.db import Database
 from eta_api.models import Base, DatasetRecord, Run, Workspace
 from fastapi.testclient import TestClient
@@ -43,15 +42,20 @@ def rows(db: Database, table: Table, workspace_id: str) -> int:
         return s.scalar(query) or 0
 
 
-def everything(db: Database, workspace_id: str) -> str:
-    """All rows of a workspace as text."""
+def contents(db: Database, workspace_id: str) -> dict[str, list[str]]:
+    """All rows of a workspace, except for its keys: those note when they are used."""
     with db.sessionmaker() as s:
-        return repr(
-            [
-                [tuple(r) for r in s.execute(select(t).where(t.c.workspace_id == workspace_id))]
-                for t in WORKSPACE_TABLES
-            ]
-        )
+        return {
+            t.name: sorted(
+                repr(tuple(r)) for r in s.execute(select(t).where(t.c.workspace_id == workspace_id))
+            )
+            for t in WORKSPACE_TABLES
+            if t.name != "api_keys"
+        }
+
+
+def everything(db: Database, workspace_id: str) -> str:
+    return repr(contents(db, workspace_id))
 
 
 def finished(task: str, run: str, seconds: float = 10, **extra: Any) -> list[dict[str, Any]]:
@@ -221,16 +225,6 @@ def test_deleted_data_is_overwritten_in_the_sqlite_file(client: TestClient, db: 
 
 
 # --- workspaces ----------------------------------------------------------------------------------
-
-
-@pytest.fixture
-def run_cli(db: Database, monkeypatch: pytest.MonkeyPatch) -> Any:
-    from eta_api.config import get_settings
-
-    monkeypatch.setenv("ETA_DATABASE_URL", db.url)
-    get_settings.cache_clear()
-    yield lambda *args: cli.main(list(args))
-    get_settings.cache_clear()
 
 
 def test_deleting_a_workspace_removes_everything_of_it(

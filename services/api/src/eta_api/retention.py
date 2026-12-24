@@ -25,9 +25,8 @@ from sqlalchemy.orm import Session
 from eta_api import logs
 from eta_api.changes import record_change
 from eta_api.config import Settings
-from eta_api.db import Database, utcnow
+from eta_api.db import Database, insert_into, utcnow
 from eta_api.erasure import MAX_RUNS, Erased, erase_runs, foreign_references, one_batch
-from eta_api.ingest import insert_into
 from eta_api.models import (
     MaintenanceLease,
     Prediction,

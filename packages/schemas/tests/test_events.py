@@ -111,3 +111,72 @@ def test_order_key_is_stable() -> None:
     a = make(event_id="a", sequence=None)
     b = make(event_id="b", sequence=None)
     assert sorted([b, a], key=lambda x: x.order_key()) == [a, b]
+
+
+# --- content and values that nothing can store ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        {"prompt": "x"},
+        {"PromptText": "x"},
+        {"extra": {"prompt": "x"}},
+        {"steps": [{"n": 1}, {"deep": {"messages": []}}]},
+        {"gen_ai.prompt": "x"},
+        {"gen_ai/input-messages": "x"},
+        {"toolOutput": "x"},
+    ],
+)
+def test_content_is_refused_at_every_level_and_in_every_spelling(attributes: Any) -> None:
+    with pytest.raises(ValidationError, match="metadata only"):
+        make(attributes=attributes)
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        {"prompt_tokens": 5},
+        {"message_count": 2},
+        {"response_bytes": 10},
+        {"start_basis": "user_sent", "adapter_version": "1.0.0"},
+        {"nested": {"a": [1, 2.5, None, True, "short"]}},
+    ],
+)
+def test_measurements_about_content_are_fine(attributes: Any) -> None:
+    assert (make(attributes=attributes).attributes.model_extra or {}) == attributes
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        {"x": "a" * 1001},
+        {"x": "\0"},
+        {"\0": 1},
+        {"x": ["\ud800"]},
+        {"x": float("nan")},
+        {"x": float("inf")},
+        {"x": 2**60},
+        {"input_tokens": 2**60},
+        {"tool_name": "a\0"},
+        {"a": {"b": {"c": {"d": {"e": {"f": {"g": {"h": {"i": {}}}}}}}}}},
+    ],
+)
+def test_values_that_could_not_be_stored_or_read_back(attributes: Any) -> None:
+    with pytest.raises(ValidationError):
+        make(attributes=attributes)
+
+
+@pytest.mark.parametrize(
+    "when",
+    [
+        "0001-01-01T00:00:00+14:00",
+        "9999-12-31T23:59:59-14:00",
+        "1969-12-31T23:59:59Z",
+        "2200-01-01T00:00:00Z",
+    ],
+)
+def test_times_nobody_means(when: str) -> None:
+    with pytest.raises(ValidationError, match="out of range"):
+        make(occurred_at=when)
+    assert make(occurred_at="1970-01-01T00:00:00Z")

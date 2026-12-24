@@ -26,7 +26,6 @@ from eta_api.models import (
     Workspace,
 )
 from sqlalchemy import func, select, text, update
-from sqlalchemy.exc import IntegrityError, OperationalError
 
 pytestmark = pytest.mark.usefixtures("postgres")
 
@@ -211,24 +210,49 @@ def test_retention_does_not_delete_a_run_that_is_receiving_events(
     assert leftovers(db, "busy") == {"events": 2, "tasks": 1, "runs": 1}
 
 
-def test_a_workspace_is_deleted_while_it_receives_events(db: Database) -> None:
+def test_a_run_can_be_deleted_while_agents_report_all_the_time(db: Database) -> None:
+    """Their weak locks overlap without a gap, so waiting for a gap would take for ever."""
     stop = threading.Event()
 
     def report(i: int) -> None:
-        n = 0
-        while not stop.is_set():
-            n += 1
-            try:
-                with db.sessionmaker() as s:
-                    ingest_events(s, "wk", [ev("task_started", f"t{i}_{n}", f"r{i}_{n % 7}")])
-            except (IntegrityError, OperationalError):  # answered with 503, and then with 401
+        for n in range(10_000):
+            if stop.is_set():
                 return
+            with db.sessionmaker() as s:
+                ingest_events(s, "wk", [ev("task_started", f"t{i}_{n}", "r")])
 
-    with ThreadPoolExecutor(4) as pool:
-        jobs = [pool.submit(report, i) for i in range(4)]
-        time.sleep(0.5)
-        assert erasure.delete_workspace(db, "wk") is not None
+    with ThreadPoolExecutor(6) as pool:
+        jobs = [pool.submit(report, i) for i in range(6)]
+        time.sleep(0.3)
+        begun = time.monotonic()
+        with db.sessionmaker() as s:
+            assert delete_run(s, "wk", "r") is not None
+        took = time.monotonic() - begun
         stop.set()
         for job in jobs:
             job.result(timeout=10)
+    assert took < 5
+    assert leftovers(db, "r") == {}
+
+
+def test_a_workspace_is_deleted_while_it_receives_events(db: Database) -> None:
+    h = key_for(db, "wk")
+    with make_client(db, rate_limit_per_minute=0) as client:
+
+        def report(i: int) -> set[int]:
+            answers = set()
+            for n in range(10_000):
+                body = {"events": [ev("task_started", f"t{i}_{n}", f"r{i}_{n % 7}")]}
+                answers.add(client.post("/v1/events", json=body, headers=h).status_code)
+                if 401 in answers:
+                    break
+            return answers
+
+        with ThreadPoolExecutor(4) as pool:
+            jobs = [pool.submit(report, i) for i in range(4)]
+            time.sleep(0.3)
+            assert erasure.delete_workspace(db, "wk") is not None
+            for job in jobs:
+                # 503: let in just before, and too late to store anything.
+                assert {200, 401} <= job.result(timeout=20) <= {200, 401, 503}
     assert [leftovers(db, f"r{i}_{n}") for i in range(4) for n in range(7)] == [{}] * 28

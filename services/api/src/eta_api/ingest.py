@@ -32,11 +32,10 @@ from eta_schemas import (
 )
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import delete, func, or_, select
-from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from eta_api.changes import record_change
-from eta_api.db import utcnow
+from eta_api.db import insert_into, utcnow
 from eta_api.erasure import deleted_among, hold_runs
 from eta_api.models import Event, Run, Task, TaskDependency
 from eta_api.reducer import TIMING_VERSION, RunState, reduce_run, reduce_task
@@ -87,15 +86,6 @@ class TaskRunConflictError(Exception):
 
 
 _IDENTIFIER: TypeAdapter[str] = TypeAdapter(Identifier)
-
-
-def insert_into(session: Session, model: Any) -> Any:
-    dialect = session.get_bind().dialect.name
-    if dialect == "postgresql":
-        return postgresql.insert(model)
-    if dialect == "sqlite":
-        return sqlite.insert(model)
-    raise RuntimeError(f"unsupported database dialect {dialect!r}")
 
 
 def canonical_payload(ev: CanonicalEvent) -> tuple[dict[str, Any], str]:

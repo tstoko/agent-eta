@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import DataError, IntegrityError, OperationalError
 from sqlalchemy.exc import TimeoutError as NoFreeConnectionError
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import ClientDisconnect
@@ -111,15 +111,19 @@ class HttpGuard:
             await send(message)
 
         async def refuse(code: int, detail: str, headers: Mapping[str, str] | None = None) -> None:
-            answer = JSONResponse({"detail": detail}, code, headers)
+            # Closed, because the body was not read: otherwise the client could go on sending it.
+            closed = {} if scope["method"] in ("GET", "HEAD") else {"Connection": "close"}
+            answer = JSONResponse({"detail": detail}, code, {**closed, **(headers or {})})
             await answer(scope, receive, with_headers)
 
         failure: BaseException | None = None
         try:
             length = Headers(scope=scope).get("content-length", "")
             if length.isdigit() and int(length) > self.max_request_bytes:
-                # The body is not read, so the connection cannot be used again.
-                await refuse(413, self._too_large, {"Connection": "close"})
+                await refuse(413, self._too_large)
+                return
+            if "\0" in scope["path"] or b"%00" in scope.get("query_string", b""):
+                await refuse(400, "the address contains a character that is not allowed")
                 return
             if private:
                 # Before the body is read: nobody without a key gets that much work done here.
@@ -140,6 +144,8 @@ class HttpGuard:
             if isinstance(exc, _TRY_AGAIN):
                 detail = "the data is busy or has just changed; try again"
                 await refuse(503, detail, {"Retry-After": "2"})
+            elif isinstance(exc, DataError):
+                await refuse(422, "the request contains a value that cannot be stored")
             else:
                 await refuse(500, f"internal error; the server log has more under {request_id}")
         finally:

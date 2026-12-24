@@ -108,7 +108,7 @@ def list_runs(
     status_filter: Annotated[str | None, Query(alias="status")] = None,
     workflow_id: str | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
 ) -> RunList:
     q = select(Run).where(Run.workspace_id == principal.workspace_id)
     if status_filter:
@@ -165,7 +165,7 @@ def get_run_events(
     principal: Reader,
     session: SessionDep,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
     order: Order = "asc",
 ) -> EventList:
     ws = principal.workspace_id
@@ -194,7 +194,7 @@ def list_tasks(
     workflow_id: str | None = None,
     run_id: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
 ) -> TaskList:
     """Tasks of all runs, latest activity first, with what each one is waiting for now and the
     last stored forecast of the open ones. Computes nothing: ``POST /v1/tasks/forecasts`` does."""
@@ -276,7 +276,7 @@ def get_task_events(
     principal: Reader,
     session: SessionDep,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
     order: Order = "asc",
 ) -> EventList:
     ws = principal.workspace_id

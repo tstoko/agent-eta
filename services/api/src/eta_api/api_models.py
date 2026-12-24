@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from eta_schemas import Identifier
+from eta_schemas import Identifier, StorableText
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from eta_api.graphs import GraphDependency, GraphPool, GraphTask
@@ -433,7 +433,7 @@ class WorkflowCreate(BaseModel):
 
     #: Generated when left out.
     workflow_id: Identifier | None = None
-    name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    name: Annotated[StorableText, StringConstraints(min_length=1, max_length=200)]
 
 
 class WorkflowOut(BaseModel):

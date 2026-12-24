@@ -12,23 +12,22 @@ import json
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
-from eta_schemas import Identifier, SourceType, TaskType
+from eta_schemas import Count, Identifier, SourceType, StorableText, TaskType
 from eta_workflow import GraphIssue, check_graph
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from eta_api.changes import record_change
-from eta_api.db import utcnow
-from eta_api.ingest import insert_into
+from eta_api.db import insert_into, utcnow
 from eta_api.models import Workflow, WorkflowGraphRow
 
 #: Largest graph accepted, and most open tasks simulated in one forecast.
 MAX_TASKS = 200
 MAX_DEPENDENCIES = 5_000
 
-PoolName = Annotated[str, StringConstraints(min_length=1, max_length=200)]
-Label = Annotated[str, StringConstraints(min_length=1, max_length=100)]
+PoolName = Annotated[StorableText, StringConstraints(min_length=1, max_length=200)]
+Label = Annotated[StorableText, StringConstraints(min_length=1, max_length=100)]
 
 
 class GraphTask(BaseModel):
@@ -45,10 +44,10 @@ class GraphTask(BaseModel):
     source_type: SourceType | None = None
     source_name: Label | None = None
     provider: Label | None = None
-    model_id: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+    model_id: Annotated[StorableText, StringConstraints(min_length=1, max_length=200)] | None = None
     resource_pool: PoolName | None = None
-    input_tokens: Annotated[int, Field(ge=0)] | None = None
-    input_bytes: Annotated[int, Field(ge=0)] | None = None
+    input_tokens: Count | None = None
+    input_bytes: Count | None = None
     tool_name: PoolName | None = None
     complexity_bucket: Literal["small", "medium", "large", "xlarge"] | None = None
 
@@ -76,7 +75,7 @@ class WorkflowGraphIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+    name: Annotated[StorableText, StringConstraints(min_length=1, max_length=200)] | None = None
     tasks: Annotated[list[GraphTask], Field(max_length=MAX_TASKS)] = []
     dependencies: Annotated[list[GraphDependency], Field(max_length=MAX_DEPENDENCIES)] = []
     pools: Annotated[list[GraphPool], Field(max_length=MAX_TASKS)] = []

@@ -14,9 +14,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from eta_api import cli
 from eta_api.auth import create_api_key, parse_scopes
 from eta_api.cli import alembic_config, migrate
-from eta_api.config import Settings
+from eta_api.config import Settings, get_settings
 from eta_api.db import Database
 from eta_api.deps import get_now
 from eta_api.main import create_app
@@ -146,3 +147,12 @@ def ev(
 @pytest.fixture
 def alembic_cfg(database_url: str) -> Any:
     return alembic_config(database_url)
+
+
+@pytest.fixture
+def run_cli(db: Database, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., int]]:
+    """Run ``eta-api`` on the test database."""
+    monkeypatch.setenv("ETA_DATABASE_URL", db.url)
+    get_settings.cache_clear()
+    yield lambda *args: cli.main(list(args))
+    get_settings.cache_clear()

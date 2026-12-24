@@ -15,12 +15,12 @@ from dataclasses import dataclass, fields
 from typing import Any, Final
 
 from eta_schemas import DEPENDENCY_EVENTS
-from sqlalchemy import Text, cast, delete, exists, func, insert, or_, select, union
+from sqlalchemy import Text, cast, delete, exists, func, or_, select, union
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, aliased
 
 from eta_api.changes import record_change
-from eta_api.db import Database, utcnow
+from eta_api.db import Database, insert_into, utcnow
 from eta_api.lineage import forget_workspace_records
 from eta_api.models import (
     ApiKey,
@@ -192,22 +192,26 @@ def delete_run(session: Session, workspace_id: str, run_id: str) -> Erased | Non
     Events that arrive for it later are refused (see ``ingest_events``). Otherwise a client with
     a queue would bring half of it back a moment after somebody deleted it.
     """
-    locked = session.scalar(
-        select(Run.run_id)
-        .where(Run.workspace_id == workspace_id, Run.run_id == run_id)
-        .with_for_update()
-    )
-    if locked is None:
+    this = (Run.workspace_id == workspace_id, Run.run_id == run_id)
+    if session.scalar(select(Run.run_id).where(*this)) is None:
         session.rollback()
         return None
-    done = erase_runs(session, workspace_id, [run_id], foreign_references(session, workspace_id))
+    # First of all no new events. Agents that report all the time would otherwise share their
+    # weak locks among each other and never let the deletion have its turn.
     session.execute(
-        insert(DeletedRun).values(
+        insert_into(session, DeletedRun)
+        .values(
             workspace_id=workspace_id,
             run_digest=run_digest(workspace_id, run_id),
             deleted_at=utcnow(),
         )
+        .on_conflict_do_nothing()
     )
+    session.commit()
+    if session.scalar(select(Run.run_id).where(*this).with_for_update()) is None:
+        session.rollback()
+        return None  # somebody else was faster
+    done = erase_runs(session, workspace_id, [run_id], foreign_references(session, workspace_id))
     record_change(session, workspace_id, deletion=True)
     session.commit()
     return done
