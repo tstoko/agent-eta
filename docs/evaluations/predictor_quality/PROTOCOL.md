@@ -85,3 +85,15 @@ What the round showed, and what is therefore added; the rule itself does not cha
 - Added scenario `team`: all developers as one workspace, with history up to the moment of the forecast.
 - Added references, not candidates: `ref_all` and `ref_key`, plain quantiles over every visible execution
   (all, or of the same tool or model) that lasted longer than the elapsed time.
+
+**2. After the second round.** Wider ranges for new sessions brought coverage closer to 80% but did not lower
+the loss, so they fail. The own-session cohort lowered log loss a lot at the start, but it fails rule 2 while
+running: when a task has outlived most of its session, two or three surviving rows dominate the pool, so
+refusals rise and long forecasts get worse. Added:
+
+- `condition_first`: every cohort is conditioned on `T > elapsed` before its evidence is counted and the
+  shares are computed, instead of pooling first and conditioning the pool. No new parameter.
+- `own` = `same_session` with `condition_first`; and `own` together with the caps and per-session limits above,
+  because an own-session cohort may take over the role of recency in the broader cohorts. The per-session
+  limit does not apply to the own-session cohort.
+- The abstention limit of rule 3 is applied to every scenario, not only `small`.
