@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from conftest import T0, ev, key_for, make_client
 from eta_api.db import Database
+from eta_api.erasure import erase_runs
 from eta_api.models import Base, DatasetRecord, Run, Workspace
 from fastapi.testclient import TestClient
 from sqlalchemy import Table, func, select, text
@@ -174,6 +175,17 @@ def test_forecasts_of_other_runs_that_name_it_go_too(client: TestClient, db: Dat
         assert s.execute(text("SELECT count(*) FROM workflow_forecasts")).scalar() == 0
     # What the other run itself reported is its own data.
     assert client.get("/v1/tasks/waits", headers=h).json()["upstream_task_ids"] == ["gone.x"]
+
+
+def test_any_number_of_references(client: TestClient, db: Database) -> None:
+    """Agents can name parents that nobody ever reports, one for every task."""
+    h = key_for(db, "wk")
+    send(client, h, *finished("t", "r"))
+    unreported = {f"parent_{i}": {"other"} for i in range(70_000)}
+    with db.sessionmaker() as s:
+        done = erase_runs(s, "wk", ["r"], {**unreported, "t": {"other", "r"}})
+        s.commit()
+    assert (done.events, done.runs_still_naming_it) == (2, 1)
 
 
 def test_late_events_of_a_deleted_run_are_refused_and_nothing_else(

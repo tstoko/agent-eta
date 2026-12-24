@@ -164,8 +164,9 @@ def erase_runs(
     )
     named: dict[str, Collection[str]] = {}
     if references:
-        ids = session.scalars(select(Task.task_id).where(*tasks, Task.task_id.in_(references)))
-        named = {t: set(references[t]) - set(run_ids) for t in ids}
+        # Compared here: there can be more references than a statement takes parameters.
+        ids = session.scalars(select(Task.task_id).where(*tasks))
+        named = {t: set(references[t]) - set(run_ids) for t in ids if t in references}
         named = {t: runs for t, runs in named.items() if runs}
     done = Erased(
         runs=len(run_ids),
