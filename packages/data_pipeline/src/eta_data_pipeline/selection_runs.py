@@ -7,7 +7,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from eta_api.models import TrainingSnapshot
 from eta_evaluation.selection import (
     SCENARIOS,
     SELECTION_VERSION,
@@ -21,6 +20,7 @@ from eta_predictor import PREDICTOR_VERSION, PredictorConfig
 from sqlalchemy.orm import Session
 
 from eta_data_pipeline.evaluation_runs import load_rows
+from eta_data_pipeline.rights import require_snapshot
 
 BASELINE = "base"
 
@@ -36,9 +36,7 @@ def run_selection(
 ) -> dict[str, Any]:
     """``settings`` maps a name to ``PredictorConfig`` overrides; ``base`` is what the others are
     compared with."""
-    snap = session.get(TrainingSnapshot, snapshot_id)
-    if snap is None:
-        raise KeyError(f"unknown snapshot {snapshot_id}")
+    snap = require_snapshot(session, snapshot_id)
     if BASELINE not in settings:
         raise ValueError(f"settings need a {BASELINE!r} entry to compare with")
     train, cutoff = training_part(

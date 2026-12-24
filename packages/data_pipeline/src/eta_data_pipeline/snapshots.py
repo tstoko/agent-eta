@@ -17,9 +17,12 @@ from collections import Counter
 from typing import Any
 
 from eta_api.models import DatasetRecord, TrainingSnapshot, TrainingSnapshotRecord
+from eta_api.permissions import shared_training_allowed
 from eta_data_sources import Catalogue, Use
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from eta_data_pipeline.rights import hold_sources, refusal, require_snapshot
 
 SUCCESS_COMPLETIONS = ("confirmed", "observed")
 
@@ -34,9 +37,13 @@ def create_snapshot(
     time_semantics: list[str] | None = None,
     include_unsuccessful: bool = False,
 ) -> TrainingSnapshot:
+    names = [s.source_id for s in catalogue.sources]
+    rows = hold_sources(session, names)
     eligible_sources = {
-        s.source_id for s in catalogue.sources if s.allows(Use.DERIVED_MODEL_TRAINING)
+        s for s in names if refusal(catalogue, rows.get(s), s, Use.DERIVED_MODEL_TRAINING) is None
     }
+    #: Workspaces that agreed to the use of their data outside of it.
+    agreed: dict[str | None, bool] = {}
     wanted = set(sources) if sources else None
     excluded: Counter[str] = Counter()
     kept: list[str] = []
@@ -51,15 +58,22 @@ def create_snapshot(
             DatasetRecord.completion_verification,
             DatasetRecord.duration_seconds,
             DatasetRecord.time_semantics,
+            DatasetRecord.workspace_id,
         )
         .where(DatasetRecord.target_type == target_type)
         .order_by(DatasetRecord.record_id)
     )
-    for rid, src, ns, outcome, comp, dur, sem in session.execute(stmt):
+    for rid, src, ns, outcome, comp, dur, sem, workspace_id in session.execute(stmt):
         if wanted is not None and src not in wanted:
             continue
         if ns != "public":
-            excluded["not_public_namespace"] += 1
+            # Only public data is used in this version, with or without permission. Both are
+            # counted, so that it shows if anybody begins to write such records.
+            if workspace_id not in agreed:
+                agreed[workspace_id] = shared_training_allowed(session, workspace_id)
+            excluded[
+                "not_public_namespace" if agreed[workspace_id] else "workspace_without_permission"
+            ] += 1
         elif src not in eligible_sources:
             excluded[f"rights_not_cleared_for_training:{src}"] += 1
         elif time_semantics and sem not in time_semantics:
@@ -97,7 +111,7 @@ def create_snapshot(
 
     existing = session.get(TrainingSnapshot, snapshot_id)
     if existing is not None:
-        return existing
+        return require_snapshot(session, snapshot_id, catalogue)
     card = {
         "records": len(kept),
         "records_by_source": dict(sorted(per_source.items())),

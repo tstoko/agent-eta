@@ -30,6 +30,7 @@ from eta_data_sources.parsers.base import (
     ParseItem,
     Rejection,
     as_dict,
+    as_list,
     h,
     iso_to_dt,
     load_json_lines,
@@ -56,7 +57,7 @@ class ExgenticChatV2Parser:
                 yield Rejection(line_no, "missing_identity")
                 continue
             group = h(_SRC, "session", sid)
-            for i, span in enumerate(row.get("spans") or []):
+            for i, span in enumerate(as_list(row.get("spans"))):
                 if not isinstance(span, dict):
                     yield Rejection(line_no, "corrupt_span", h(group, i))
                     continue

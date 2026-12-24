@@ -50,6 +50,7 @@ def sensitive_value_reasons(rec: HistoryRecord) -> list[str]:
     for bag in (rec.features, rec.post_hoc):
         values.extend(v for v in bag.values() if isinstance(v, str))
     values.extend(v for v in (rec.provider, rec.model_id, rec.harness, rec.task_category) if v)
+    values.extend(rec.quality_flags)  # can quote a value of the source, such as a finish reason
     if any(p.search(v) for v in values for p in SENSITIVE_PATTERNS):
         return ["suspected_sensitive_value"]
     return []
