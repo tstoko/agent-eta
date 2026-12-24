@@ -126,7 +126,19 @@ the heartbeat.
 
 ## Measured
 
-MEASURED
+On the development laptop (Apple M2, 8 GB), with synthetic events. Another session was using the same machine.
+
+| | SQLite | PostgreSQL 16 |
+|---|---|---|
+| Event sent until shown on the page, same server, 40 events | median 34 ms, P95 44 ms | not measured |
+| Event sent until a stream has it, 50 streams, same server | median 20 ms, P95 24 ms | median 28 ms, P95 31 ms |
+| The same, event accepted by another server process | median 252 ms, P95 493 ms | median 294 ms, P95 490 ms |
+| Processor use when idle, 0 → 50 streams | 0.1% → 0.7% of a core | 0.2% → 0.7% of a core |
+| Memory, 0 → 50 streams | 124 → 128 MB | 78 → 84 MB |
+| Storing an event, 0 → 50 streams, P95 | 4 → 5 ms | 6 → 7 ms |
+| Listing tasks, 20 requests at a time, 0 → 50 streams, P95 | 176 → 174 ms | 103 → 107 ms |
+
+These are for events that come one at a time. Within half a second after a message, the next one waits.
 
 ## Tests
 

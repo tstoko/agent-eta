@@ -1,6 +1,7 @@
 /** A real `eta-api` with a database of its own, and helpers to report events to it. */
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { request } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -99,14 +100,29 @@ export class Server {
     rmSync(this.folder, { recursive: true, force: true });
   }
 
-  async call<T>(method: string, path: string, body?: unknown, key = this.key): Promise<T> {
-    const response = await fetch(this.url + path, {
-      method,
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: body === undefined ? null : JSON.stringify(body),
+  /**
+   * With `node:http`, not `fetch`: in Node 26 on macOS, `fetch` waits up to seconds before it uses a
+   * connection again, whatever the server, which would be measured as our delay.
+   */
+  call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const headers = {
+        Authorization: `Bearer ${this.key}`,
+        "Content-Type": "application/json",
+        Connection: "close",
+      };
+      const sent = request(this.url + path, { method, headers }, (response) => {
+        let text = "";
+        response.setEncoding("utf8");
+        response.on("data", (part: string) => (text += part));
+        response.on("end", () => {
+          if (response.statusCode === 200) resolve(JSON.parse(text) as T);
+          else reject(new Error(`${response.statusCode} ${text}`));
+        });
+      });
+      sent.on("error", reject);
+      sent.end(body === undefined ? undefined : JSON.stringify(body));
     });
-    if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
-    return (await response.json()) as T;
   }
 
   /** An event `secondsAgo` before now. */
