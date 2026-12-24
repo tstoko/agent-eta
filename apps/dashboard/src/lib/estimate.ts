@@ -22,9 +22,12 @@ export function windowOf(times: Times | null | undefined): Window | null {
   return { low: parseTime(times["p20"]), middle, high: parseTime(times["p80"]) };
 }
 
-/** Nothing holds it back: the expected start is the moment of the forecast. */
-export const canStartNow = (start: Window, now: number): boolean =>
-  start.middle - now < 2_000 && (start.high ?? Infinity) - (start.low ?? start.middle) < 1_000;
+/** When a step starts. `ready`: it waits for no other step, so its start can be the present moment. */
+export function startText(start: Window, ready: boolean, now: number, zone: Zone): string {
+  const present =
+    start.middle - now < 2_000 && (start.high ?? Infinity) - (start.low ?? start.middle) < 1_000;
+  return ready && present ? "Can start now" : `about ${windowText(start, now, zone)}`;
+}
 
 /** `14:30–14:35`, `after 14:30`, `by 14:35`. */
 export function windowText(w: Window, now: number, zone: Zone): string {

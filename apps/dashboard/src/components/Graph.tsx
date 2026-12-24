@@ -1,10 +1,10 @@
 /** The dependency graph. The schedule below it holds the same information as a table. */
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { canStartNow, reasonText, shortReason, windowOf, windowText } from "../lib/estimate.ts";
+import { reasonText, shortReason, startText, windowOf, windowText } from "../lib/estimate.ts";
 import { layoutGraph, pathOf, type Size } from "../lib/graph.ts";
 import { useSession } from "../lib/session.tsx";
 import { hasEnded, stateOf } from "../lib/state.ts";
-import type { Step, StepEdge } from "../lib/steps.ts";
+import { waitsFor, type Step, type StepEdge } from "../lib/steps.ts";
 import { formatDuration, parseTime } from "../lib/time.ts";
 import { StateIcon } from "./ui.tsx";
 
@@ -13,7 +13,7 @@ const MARGIN = 10;
 const SMALLEST = 0.5;
 
 /** The one line below a step's name: what matters most about it now. */
-export function stepLine(step: Step, now: number, zone: "local" | "utc"): string {
+export function stepLine(step: Step, ready: boolean, now: number, zone: "local" | "utc"): string {
   if (hasEnded(step.status)) {
     const [from, to] = [parseTime(step.started_at), parseTime(step.finished_at)];
     return from === null || to === null || step.status === "cancelled"
@@ -26,7 +26,8 @@ export function stepLine(step: Step, now: number, zone: "local" | "utc"): string
   const start = windowOf(f.predicted_start_at);
   const finish = windowOf(f.predicted_finish_at);
   if (step.status !== "running" && start !== null) {
-    return canStartNow(start, now) ? "Can start now" : `Starts ${windowText(start, now, zone)}`;
+    const text = startText(start, ready, now, zone);
+    return text.replace(/^about/, "Starts");
   }
   if (finish !== null) return `Done ${windowText(finish, now, zone)}`;
   return shortReason(f.reason_detail);
@@ -186,7 +187,9 @@ export function Graph({
                     {step.attempt > 1 &&
                       `${hasEnded(step.status) || step.end_reason ? "A" : " · a"}ttempt ${step.attempt}`}
                   </span>
-                  <span className="node-line">{stepLine(step, now, zone)}</span>
+                  <span className="node-line">
+                    {stepLine(step, waitsFor(step, steps, edges).length === 0, now, zone)}
+                  </span>
                   {step.onPath && (
                     <span className="visually-hidden">
                       On the path most likely to delay the finish

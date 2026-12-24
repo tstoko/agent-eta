@@ -8,6 +8,7 @@ import {
   reasonText,
   remainingText,
   runReasonText,
+  startText,
   windowOf,
   windowText,
 } from "../src/lib/estimate.ts";
@@ -74,6 +75,12 @@ describe("estimates", () => {
     if (!w) throw new Error("no window");
     expect(windowText(w, T, "utc")).toBe("after 14:06");
     expect(remainingText(w, T)).toBe("Likely more than 6 min remaining");
+  });
+  it("only a step that waits for nothing can start now", () => {
+    const soon = { low: T + 900, middle: T + 1_000, high: T + 1_200 };
+    expect(startText(soon, true, T, "utc")).toBe("Can start now");
+    expect(startText(soon, false, T, "utc")).toBe("about 14:00:00–14:00:01");
+    expect(startText({ ...soon, high: T + 9_000 }, true, T, "utc")).toMatch(/^about/);
   });
   it("do not exist without a median", () => {
     expect(windowOf({ ...times, p50: null })).toBeNull();

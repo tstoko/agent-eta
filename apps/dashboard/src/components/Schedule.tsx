@@ -1,6 +1,6 @@
 /** Every step with its times, as a table with a time line in the last column. */
 import type { ReactNode } from "react";
-import { canStartNow, shortReason, windowOf, windowText, type Window } from "../lib/estimate.ts";
+import { shortReason, startText, windowOf, windowText, type Window } from "../lib/estimate.ts";
 import { Link, paths } from "../lib/router.tsx";
 import { useSession } from "../lib/session.tsx";
 import { hasEnded, stateOf } from "../lib/state.ts";
@@ -156,11 +156,7 @@ export function Schedule({
                   {started !== null ? (
                     <Time at={started} seconds={withSeconds} />
                   ) : start !== null && !ended ? (
-                    <span>
-                      {canStartNow(start, now)
-                        ? "Can start now"
-                        : `about ${windowText(start, now, zone)}`}
-                    </span>
+                    <span>{startText(start, waiting.length === 0, now, zone)}</span>
                   ) : (
                     "—"
                   )}
