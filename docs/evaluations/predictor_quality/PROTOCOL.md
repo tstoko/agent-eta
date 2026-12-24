@@ -97,3 +97,7 @@ refusals rise and long forecasts get worse. Added:
   because an own-session cohort may take over the role of recency in the broader cohorts. The per-session
   limit does not apply to the own-session cohort.
 - The abstention limit of rule 3 is applied to every scenario, not only `small`.
+
+**3. Before the confirmation round.** The finalists are `own`, `nearest_half`, and a cap of 5,000 or 20,000 on
+top of them. They are repeated with 1,000 instead of 400 rows per block (the 400 are among the 1,000), and
+the caps are judged against `own`, not against the old behaviour, so that they cannot borrow its gain.
