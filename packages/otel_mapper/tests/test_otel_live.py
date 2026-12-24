@@ -47,7 +47,7 @@ def test_the_live_events_are_those_a_later_import_of_the_same_trace_gives() -> N
     assert by_id(stub.events) == by_id(imported)
     assert SECRET not in json.dumps(stub.events)
     stub.validated()
-    assert [e["event_type"] for e in stub.events][0] == "run_started"
+    assert next(e["event_type"] for e in stub.events) == "run_started"
 
 
 def test_a_running_span_is_already_a_running_task() -> None:
@@ -78,7 +78,7 @@ def test_cancelled_work_is_not_recorded_as_completed() -> None:
 
     async def run(tracer: Any) -> None:
         async def work() -> None:
-            with tracer.start_as_current_span("a", attributes=AGENT):
+            with tracer.start_as_current_span("a", attributes=AGENT):  # noqa: SIM117
                 with tracer.start_as_current_span("c", attributes=CHAT):
                     await asyncio.sleep(30)
 

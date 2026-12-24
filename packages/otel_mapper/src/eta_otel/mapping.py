@@ -343,8 +343,8 @@ def end_event(
         if (value := clean(a.get(name))) is not None:
             kept[name] = value
     for name in config.extra_attributes:
-        if (value := _plain(a.get(name))) is not None:
-            kept[name] = value
+        if (own := _plain(a.get(name))) is not None:
+            kept[name] = own
     attributes |= {
         k: v
         for k, v in (

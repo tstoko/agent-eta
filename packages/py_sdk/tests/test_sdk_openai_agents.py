@@ -224,7 +224,7 @@ def test_an_agent_run_with_a_model_call_and_a_tool() -> None:
 
 def test_the_trace_name_is_the_workflow_and_nothing_else_of_the_trace_is_sent() -> None:
     async def run() -> None:
-        with trace("nightly report", group_id=SECRET, metadata={"user": SECRET}):
+        with trace("nightly report", group_id=SECRET, metadata={"user": SECRET}):  # noqa: SIM117
             with custom_span(SECRET, data={"payload": SECRET}):
                 await Runner.run(Agent(name="a", model=FakeModel(say())), SECRET)
 
@@ -554,7 +554,7 @@ def test_a_fault_inside_the_processor_never_reaches_the_run(
     def broken_emit(*args: Any, **kwargs: Any) -> None:
         raise RuntimeError("bug")
 
-    with recording() as rec:
+    with recording():
         monkeypatch.setattr(EtaTracingProcessor, "_emit", broken_emit)
         result = asyncio.run(Runner.run(Agent(name="a", model=FakeModel(say("ok"))), "p"))
         assert result.final_output == "ok"
