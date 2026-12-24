@@ -31,7 +31,7 @@ def test_the_live_events_are_those_a_later_import_of_the_same_trace_gives() -> N
     with stub_backend() as stub, Client(stub.url) as eta:
         tracer_provider, memory = provider(EtaSpanProcessor(eta, config))
         tracer = tracer_provider.get_tracer("t")
-        with tracer.start_as_current_span("server request"):  # not GenAI, but the root
+        with tracer.start_as_current_span("server request"):  # not GenAI, but the root  # noqa: SIM117
             with tracer.start_as_current_span("a", attributes={**AGENT, "app.tier": "x"}):
                 with tracer.start_as_current_span("c", attributes=CHAT) as call:
                     call.set_attribute("gen_ai.usage.output_tokens", 5)
