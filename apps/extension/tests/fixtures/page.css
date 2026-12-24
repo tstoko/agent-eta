@@ -1,0 +1,51 @@
+/* Neutral look for screenshots. Not the design of any real site. */
+:root {
+  color-scheme: light dark;
+}
+body {
+  margin: 0;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+#fake-page {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  min-height: 100vh;
+}
+nav {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 16px;
+  border-right: 1px solid #8884;
+}
+main {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  max-width: 620px;
+  padding: 24px;
+}
+article,
+main > div {
+  padding: 8px 12px;
+  border: 1px solid #8883;
+  border-radius: 8px;
+}
+form,
+fieldset {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid #8886;
+  border-radius: 8px;
+}
+[contenteditable] {
+  flex: 1;
+  min-height: 24px;
+}
+p {
+  margin: 0 0 4px;
+}
