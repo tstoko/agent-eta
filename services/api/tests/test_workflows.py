@@ -631,6 +631,36 @@ def test_a_long_run_keeps_responses_bounded(flow: Flow) -> None:
     assert f["omitted_finished_tasks"] == 100 and len(f["tasks"]) == 202
 
 
+def test_a_long_chain_of_finished_dependencies_stays_bounded(flow: Flow) -> None:
+    def link(first: int, last: int) -> list[dict[str, Any]]:
+        out = []
+        for i in range(first, last):
+            flow.clock.at += 1
+            out += [
+                flow.task("task_started", f"d{i:03d}"),
+                flow.task("task_completed", f"d{i:03d}"),
+            ]
+            if i:
+                out.append(flow.needs(f"d{i:03d}", f"d{i - 1:03d}"))
+        return out
+
+    flow.post(*link(0, 230), flow.task("task_started", "a", "medium"), flow.needs("a", "d229"))
+    f = flow.forecast()
+    assert f["omitted_finished_tasks"] == 30 and near(f["remaining_seconds"]["p50"], 400)
+    listed = {t["task_id"] for t in f["tasks"]}
+    assert all(e["upstream"]["task_id"] in listed for e in f["dependencies"])
+    flow.post(*link(230, 233))
+    kinds = {c["kind"] for c in flow.forecast()["changes"]}
+    assert "task_added" in kinds and "task_removed" not in kinds
+
+
+def test_a_run_without_a_graph_is_not_called_finished_between_two_tasks(flow: Flow) -> None:
+    flow.post(flow.task("task_started", "a"), flow.task("task_completed", "a"))
+    f = flow.forecast()
+    assert (f["reason"], f["reason_detail"]) == ("unknown", "no_graph")
+    assert f["actual_finished_at"] is None
+
+
 # --- determinism, snapshots, tenancy -------------------------------------------------------------
 
 

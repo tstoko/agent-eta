@@ -294,6 +294,7 @@ def _omit_finished(plan: Plan, linked: set[str]) -> None:
     drop += done[: max(0, len(done) - MAX_TASKS)]
     for node in drop:
         del plan.nodes[node.id]
+    plan.edges = [e for e in plan.edges if {e.upstream, e.downstream} <= plan.nodes.keys()]
     plan.omitted = len(drop)
 
 
@@ -544,7 +545,6 @@ def describe_edges(plan: Plan) -> list[dict[str, Any]]:
             "constrains": e.constrains,
         }
         for e in sorted(plan.edges, key=lambda e: (e.upstream, e.downstream))
-        if e.upstream in plan.nodes and e.downstream in plan.nodes
     ]
 
 
@@ -598,7 +598,7 @@ def forecast_workflow(
     if run.status in _TERMINAL:
         return _finished(base, f"run_{run.status}", run.finished_at)
     counted = [n for n in plan.nodes.values() if n.counts]
-    if counted and all(n.task.status == "completed" for n in counted):
+    if plan.has_graph and counted and all(n.task.status == "completed" for n in counted):
         ends = [n.task.finished_at for n in counted if n.task.finished_at is not None]
         return _finished(base, "all_known_tasks_completed", max(ends, default=None))
 
@@ -869,6 +869,8 @@ def compare_inputs(
     for name in sorted(after.keys() - before.keys()):
         note("task_added", f"now {after[name]['state'][0]}", name)
     for name in sorted(before.keys() - after.keys()):
+        if before[name]["state"][0] in _TERMINAL:
+            continue  # finished tasks drop out of long runs without changing anything
         note("task_removed", "no longer part of the forecast", name)
     for name in sorted(before.keys() & after.keys()):
         a, b = before[name], after[name]
@@ -889,9 +891,10 @@ def compare_inputs(
             note("pool_changed", f"{a['pool']} -> {b['pool']}", name)
     old_edges = {tuple(e) for e in old["dependencies"]}
     new_edges = {tuple(e) for e in new["dependencies"]}
+    gone = {e for e in old_edges - new_edges if set(e) <= after.keys()}
     for kind, edges in (
         ("dependency_added", new_edges - old_edges),
-        ("dependency_removed", old_edges - new_edges),
+        ("dependency_removed", gone),
     ):
         for up, down in sorted(edges):
             note(kind, f"{_plain(up)} -> {_plain(down)}", down)

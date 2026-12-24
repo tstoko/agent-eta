@@ -11,7 +11,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from threading import Lock
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, cast
 from uuid import uuid4
 
 from eta_evaluation import forecast_metrics
@@ -146,6 +146,33 @@ def _observation(task: Task, now: datetime, stale_after: float) -> Observation |
     )
 
 
+#: Everything ``_observation`` looks at. Reading plain rows takes a fraction of the time of loading
+#: whole ``Task`` objects, and this is most of the work of a forecast.
+_HISTORY_COLUMNS: Final = tuple(
+    getattr(Task, name)
+    for name in (
+        "task_id",
+        "task_type",
+        "status",
+        "attempt",
+        "started_at",
+        "finished_at",
+        "last_event_at",
+        "active_seconds",
+        "waiting_seconds",
+        "blocked_seconds",
+        "active_since",
+        "idle_since",
+        "start_features",
+        "source_type",
+        "source_name",
+        "task_category",
+        "provider",
+        "model_id",
+    )
+)
+
+
 class Histories:
     """The workspace's own past tasks as of one moment, one ``History`` per target type.
 
@@ -166,8 +193,8 @@ class Histories:
 
     def _load(self, task_type: str | None) -> History:
         """Most recent started tasks of the type."""
-        rows = self._session.scalars(
-            select(Task)
+        rows = self._session.execute(
+            select(*_HISTORY_COLUMNS)
             .where(
                 Task.workspace_id == self._workspace_id,
                 Task.task_type == task_type,
@@ -176,7 +203,9 @@ class Histories:
             .order_by(Task.last_event_at.desc(), Task.task_id)
             .limit(self.settings.forecast_history_limit)
         )
-        found = (_observation(t, self._now, self.settings.stale_task_seconds) for t in rows)
+        # A row has the attributes of a task under the same names.
+        tasks = (cast(Task, row) for row in rows)
+        found = (_observation(t, self._now, self.settings.stale_task_seconds) for t in tasks)
         return History(o for o in found if o is not None)
 
 
