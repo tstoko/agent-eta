@@ -33,13 +33,14 @@ from eta_api.models import (
 )
 from eta_data_sources import Catalogue, Source, Use
 from eta_data_sources.parsers import PARSERS, Parsed, ParseItem, Rejection, open_lines
-from eta_data_sources.parsers.base import h
+from eta_data_sources.parsers.base import Parser, h
 from eta_schemas import HISTORY_SCHEMA_VERSION
 from sqlalchemy import func, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from eta_data_pipeline.cache import artifact_path, verify
+from eta_data_pipeline.rights import reconcile, require_rights
 from eta_data_pipeline.validate import quarantine_reasons
 
 log = logging.getLogger("eta_data_pipeline.import")
@@ -140,6 +141,7 @@ def sync_all(session: Session, catalogue: Catalogue) -> None:
     for s in catalogue.sources:
         sync_source(session, catalogue, s)
     session.commit()
+    reconcile(session, catalogue)
 
 
 def record_id(source_id: str, revision: str, record_key: str) -> str:
@@ -157,6 +159,22 @@ class _LineCounter:
             yield line_no, text
 
 
+class UnreadableSourceError(RuntimeError):
+    """A parser met something it cannot handle. Says where, and never what."""
+
+
+def _parsed(parser: Parser, lines: _LineCounter, source_id: str) -> Iterator[ParseItem]:
+    try:
+        yield from parser.parse(lines)
+    except Exception as exc:
+        # The error itself can quote the source, so it is neither shown nor kept as the cause.
+        kind = type(exc).__name__
+        message = f"{source_id}: {parser.parser_id} failed at line {lines.last} with {kind}"
+    else:
+        return
+    raise UnreadableSourceError(message)
+
+
 def run_import(
     session: Session,
     catalogue: Catalogue,
@@ -169,6 +187,8 @@ def run_import(
 ) -> ImportSummary:
     source = catalogue.get(source_id)
     source.require(Use.LOCAL_RESEARCH)  # deny by default: review_required/rejected stop here
+    require_rights(session, catalogue, source_id, Use.LOCAL_RESEARCH)  # or withdrawn
+    session.rollback()
     if source.parser is None or source.parser not in PARSERS:
         raise ValueError(f"source {source_id!r} has no registered parser")
     parser = PARSERS[source.parser]()
@@ -216,10 +236,11 @@ def run_import(
     buffer: list[ParseItem] = []
     current: int | None = None
     chunks = 0
-    for item in parser.parse(lines):
+    for item in _parsed(parser, lines, source_id):
         if item.line_no <= checkpoint:
             continue
         if current is not None and item.line_no != current and len(buffer) >= chunk_size:
+            require_rights(session, catalogue, source_id, Use.LOCAL_RESEARCH)
             _flush(session, batch, inp, buffer, current, scope, summary)
             buffer = []
             chunks += 1
@@ -229,6 +250,7 @@ def run_import(
                 raise SimulatedCrash(f"stopped after {chunks} chunk(s)")
         buffer.append(item)
         current = item.line_no
+    require_rights(session, catalogue, source_id, Use.LOCAL_RESEARCH)
     _flush(session, batch, inp, buffer, max(current or 0, lines.last), scope, summary)
 
     totals = _totals(session, batch_id)

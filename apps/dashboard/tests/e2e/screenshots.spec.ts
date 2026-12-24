@@ -92,6 +92,18 @@ test("the five-agent demo, with its injected failure", async ({ page, server }) 
   await picture(page, "demo-finished");
 });
 
+test("data and privacy", async ({ page, server }) => {
+  await scoredReplies(server, 12);
+  const { items } = await server.call<{ items: { run_id: string }[] }>("GET", "/v1/runs?limit=1");
+  const path = `/dashboard/data?run=${items[0]?.run_id ?? ""}`;
+  await open(page, server, path, server.makeKey("read,admin"));
+  await expect(page.getByText("Not allowed")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete this run…" })).toBeVisible();
+  await picture(page, "data");
+  await page.getByRole("button", { name: "Delete this run…" }).click();
+  await picture(page, "data-delete");
+});
+
 test("key form, empty workspace and lost connection", async ({ page, server }) => {
   await page.goto(`${server.url}/dashboard/`);
   await expect(page.getByLabel("API key of your workspace")).toBeVisible();

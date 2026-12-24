@@ -1050,3 +1050,79 @@ th[scope="row"] .sub {
     transition: background-color 0.2s;
   }
 }
+
+/* --- data and privacy -------------------------------------------------------------------- */
+h3 {
+  margin: 0 0 2px;
+  font-size: 13px;
+}
+.card > p + p,
+.card > * + .columns {
+  margin-top: 12px;
+}
+.card > .filters {
+  margin: 12px 0;
+}
+.card > p {
+  max-width: 80ch;
+}
+.title .aside {
+  margin-left: auto;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+}
+button.danger {
+  color: var(--failed);
+  border-color: var(--failed);
+}
+button.danger:hover:not(:disabled) {
+  background: var(--fail-wash);
+}
+.found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--sunken);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.check input {
+  min-height: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+dialog {
+  width: min(520px, calc(100vw - 32px));
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px 22px;
+}
+dialog::backdrop {
+  background: rgb(10 15 18 / 55%);
+}
+dialog p {
+  margin-top: 10px;
+}
+dialog .buttons {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+input.wide {
+  width: min(420px, 100%);
+}

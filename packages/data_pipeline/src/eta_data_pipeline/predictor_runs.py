@@ -16,6 +16,7 @@ from eta_predictor import PREDICTOR_VERSION, PredictorConfig
 from sqlalchemy.orm import Session
 
 from eta_data_pipeline.evaluation_runs import load_rows
+from eta_data_pipeline.rights import require_snapshot
 
 
 def run_predictor_evaluation(
@@ -27,8 +28,7 @@ def run_predictor_evaluation(
     max_test_rows: int = 5000,
     bootstrap: int = 1000,
 ) -> EvaluationRun:
-    if session.get(TrainingSnapshot, snapshot_id) is None:
-        raise KeyError(f"unknown snapshot {snapshot_id}")
+    require_snapshot(session, snapshot_id)
     config = {
         "snapshot_id": snapshot_id,
         "train_fraction": train_fraction,
@@ -57,6 +57,7 @@ def run_predictor_evaluation(
         ),
         created_at=datetime.now(UTC),
     )
+    require_snapshot(session, snapshot_id)  # the calculation can take long
     session.add(run)
     session.commit()
     return run

@@ -2,7 +2,8 @@
 
 export type Params = Record<string, string | number | boolean | null | undefined>;
 
-export type ApiProblem = "unauthorized" | "refused" | "not_found" | "unreachable" | "server";
+export type ApiProblem =
+  "unauthorized" | "refused" | "busy" | "not_found" | "unreachable" | "server";
 
 export class ApiError extends Error {
   readonly problem: ApiProblem;
@@ -18,6 +19,7 @@ export class ApiError extends Error {
 function problemOf(status: number): ApiProblem {
   if (status === 401) return "unauthorized";
   if (status === 403) return "refused";
+  if (status === 429) return "busy";
   return status === 404 ? "not_found" : "server";
 }
 
@@ -100,5 +102,13 @@ export class Api {
       ...(signal ? { signal } : {}),
     });
     return (await response.json()) as T;
+  }
+
+  async put<T>(path: string, body: unknown): Promise<T> {
+    return (await (await this.request(path, { method: "PUT", body })).json()) as T;
+  }
+
+  async delete<T>(path: string): Promise<T> {
+    return (await (await this.request(path, { method: "DELETE" })).json()) as T;
   }
 }

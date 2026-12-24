@@ -11,15 +11,22 @@ from contextlib import asynccontextmanager, contextmanager
 from types import FrameType
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
+from fastapi.dependencies.models import Dependant
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 
-from eta_api import __version__
+from eta_api import __version__, logs
+from eta_api.auth import Authenticator, Requires
 from eta_api.changes import ChangeFeed
 from eta_api.config import Settings, get_settings
 from eta_api.db import Database
+from eta_api.export import ExportSlots
+from eta_api.limits import Places
 from eta_api.models import Workspace
-from eta_api.routes import events, forecasts, health, reads, stream, workflows
-from eta_api.web import HttpGuard, mount_dashboard
+from eta_api.retention import RetentionSchedule
+from eta_api.routes import data, events, forecasts, health, reads, stream, workflows
+from eta_api.web import HttpGuard, invalid_request, mount_dashboard
 
 log = logging.getLogger("eta_api")
 
@@ -60,18 +67,56 @@ def on_stop_signal(action: Callable[[], None]) -> Iterator[None]:
             signal.signal(name, previous)
 
 
+#: Everything below ``/v1/``.
+API_ROUTERS: tuple[APIRouter, ...] = (
+    events.router,
+    reads.router,
+    forecasts.router,
+    workflows.router,
+    stream.router,
+    data.router,
+)
+_COMMON_ANSWERS: dict[int | str, dict[str, Any]] = {
+    401: {"description": "Missing, invalid, revoked or expired API key"},
+    403: {"description": "The key does not have the scope this needs"},
+    429: {"description": "Too many requests or failed attempts; `Retry-After` says how long"},
+}
+
+
+def required_scope(route: APIRoute) -> Requires:
+    """What a route demands of the caller. An error if it demands nothing, so that no endpoint can
+    be added without deciding this."""
+
+    def search(dependant: Dependant) -> list[Requires]:
+        own = [dependant.call] if isinstance(dependant.call, Requires) else []
+        return own + [r for d in dependant.dependencies for r in search(d)]
+
+    found = search(route.dependant)
+    if len(found) != 1:
+        raise RuntimeError(f"{route.methods} {route.path} must name exactly one required scope")
+    return found[0]
+
+
 def create_app(settings: Settings | None = None, db: Database | None = None) -> FastAPI:
     settings = settings or get_settings()
     db = db or Database(settings.database_url)
     feed = ChangeFeed(db, settings)
+    retention = RetentionSchedule(db, settings, feed.announce)
+
+    def stop() -> None:
+        feed.close()
+        retention.stop()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        logs.configure(settings.log_level)
         if settings.auth_mode == "local":
             log.warning("ETA_AUTH_MODE=local: unauthenticated, loopback-only development mode")
             ensure_local_workspace(db, settings.local_workspace_id)
-        with on_stop_signal(feed.close):
+        retention.start()
+        with on_stop_signal(stop):
             yield
+        await retention.aclose()
         await feed.aclose()
         db.engine.dispose()
 
@@ -82,17 +127,27 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
         "forecasts from the workspace's own completed tasks. Without enough comparable history "
         "a forecast is null with a reason; this service never fabricates ETAs.",
         lifespan=lifespan,
+        # These pages load scripts from a public CDN, which must not run next to anybody's data.
+        docs_url="/docs" if settings.auth_mode == "local" else None,
+        redoc_url=None,
     )
     app.state.settings = settings
     app.state.db = db
 
     app.state.feed = feed
-    app.add_middleware(HttpGuard, max_request_bytes=settings.max_request_bytes)
+    app.state.exports = ExportSlots()
+    app.state.places = Places()
+    app.add_middleware(
+        HttpGuard,
+        max_request_bytes=settings.max_request_bytes,
+        authenticate=Authenticator(db, settings),
+    )
+    app.add_exception_handler(RequestValidationError, invalid_request)
     app.include_router(health.router)
-    app.include_router(events.router)
-    app.include_router(reads.router)
-    app.include_router(forecasts.router)
-    app.include_router(workflows.router)
-    app.include_router(stream.router)
+    for router in API_ROUTERS:
+        for route in router.routes:
+            if isinstance(route, APIRoute):
+                required_scope(route)
+        app.include_router(router, responses=_COMMON_ANSWERS)
     mount_dashboard(app, settings.dashboard_dir)
     return app

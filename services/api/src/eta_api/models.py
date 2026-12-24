@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Boolean,
     Float,
     ForeignKey,
     ForeignKeyConstraint,
@@ -38,6 +39,9 @@ class Workspace(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     #: Number of the last committed change in this workspace, see ``eta_api.changes``.
     change_seq: Mapped[int] = mapped_column(BigInteger, default=0)
+    #: Change number of the last deletion. What is gone cannot be named, so whoever has seen less
+    #: loads everything again, and no older forecast is handed out a second time.
+    deletion_seq: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 class ApiKey(Base):
@@ -52,6 +56,69 @@ class ApiKey(Base):
     label: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    #: Space-separated names of what the key may do, see ``eta_api.auth.Scope``.
+    scopes: Mapped[str] = mapped_column(String(64), default="ingest read")
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    #: Start of the hour in which the key was last used; deliberately no finer.
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+# --- M6: retention, permission and erasure ------------------------------------------------------
+
+
+class RetentionSettings(Base):
+    """How long a workspace keeps its data. No row, or null: until somebody deletes it."""
+
+    __tablename__ = "retention_settings"
+
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    #: Runs with their events, tasks and forecasts, counted from the last event received.
+    run_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: Forecast snapshots, counted from when they were made.
+    forecast_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class TrainingPermission(Base):
+    """Append-only decisions about using a workspace's data outside of it. The last one counts;
+    without one the answer is no."""
+
+    __tablename__ = "training_permissions"
+    __table_args__ = (Index("ix_training_permissions_ws", "workspace_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigId, primary_key=True, autoincrement=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    allowed: Mapped[bool] = mapped_column(Boolean)
+    #: Which text was agreed to.
+    statement_version: Mapped[str] = mapped_column(String(32))
+    decided_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    #: ``api`` or ``cli``.
+    recorded_via: Mapped[str] = mapped_column(String(16))
+
+
+class DeletedRun(Base):
+    """A run that somebody deleted. Its events are not accepted again. Only a digest is kept,
+    because run ids can be names that people chose."""
+
+    __tablename__ = "deleted_runs"
+
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    run_digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    deleted_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class MaintenanceLease(Base):
+    """Which server process does a periodic job at the moment, and when it was last done."""
+
+    __tablename__ = "maintenance_leases"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    leased_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class Event(Base):
@@ -89,6 +156,7 @@ class Run(Base):
         Index("ix_runs_ws_last_event", "workspace_id", "last_event_at"),
         Index("ix_runs_ws_workflow", "workspace_id", "workflow_id"),
         Index("ix_runs_ws_change", "workspace_id", "change_seq"),
+        Index("ix_runs_ws_updated", "workspace_id", "updated_at"),
     )
 
     workspace_id: Mapped[str] = mapped_column(
@@ -101,6 +169,7 @@ class Run(Base):
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     last_event_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     event_count: Mapped[int] = mapped_column(Integer, default=0)
+    #: When the last event was received, by the server's clock. Retention counts from here.
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     #: The workspace's change number when this run last changed.
     change_seq: Mapped[int] = mapped_column(BigInteger, default=0)
@@ -200,6 +269,7 @@ class Prediction(Base):
         Index("ix_predictions_ws_task", "workspace_id", "task_id", "attempt"),
         Index("ix_predictions_ws_task_time", "workspace_id", "task_id", "generated_at"),
         Index("ix_predictions_ws_type_time", "workspace_id", "target_type", "generated_at"),
+        Index("ix_predictions_ws_time", "workspace_id", "generated_at"),
     )
 
     prediction_id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -290,6 +360,7 @@ class WorkflowForecast(Base):
             ["workspace_id", "run_id"], ["runs.workspace_id", "runs.run_id"], ondelete="CASCADE"
         ),
         Index("ix_workflow_forecasts_ws_run", "workspace_id", "run_id", "id"),
+        Index("ix_workflow_forecasts_ws_time", "workspace_id", "generated_at"),
     )
 
     #: Storage order. Times of simultaneous requests can tie or be out of order.
@@ -333,6 +404,11 @@ class DataSourceRow(Base):
     catalogue_version: Mapped[int] = mapped_column(Integer)
     entry: Mapped[dict[str, Any]] = mapped_column(JSONType)
     synced_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    #: The rights decision that was withdrawn here. It stays withdrawn, whatever the catalogue
+    #: says, until the catalogue has a new review and with it another digest.
+    withdrawn_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    withdrawn_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 
 class DatasetRights(Base):
@@ -460,6 +536,9 @@ class TrainingSnapshot(Base):
     card: Mapped[dict[str, Any]] = mapped_column(JSONType)
     record_count: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    #: Set when something it contains may no longer be used. It is kept as a record only.
+    invalidated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    invalidated_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
 
 class TrainingSnapshotRecord(Base):
@@ -482,3 +561,6 @@ class EvaluationRun(Base):
     config: Mapped[dict[str, Any]] = mapped_column(JSONType)
     results: Mapped[dict[str, Any]] = mapped_column(JSONType)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    #: Set when something it contains may no longer be used. It is kept as a record only.
+    invalidated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    invalidated_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)

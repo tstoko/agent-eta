@@ -4,6 +4,10 @@ A batch is validated as a whole: if any event is invalid nothing is written (422
 ``(workspace_id, event_id)`` pairs with identical content are acknowledged without state change;
 a reused ``event_id`` with *different* content is reported as a conflict and not stored.
 Task and run state is recomputed from the full stored history of every touched task.
+
+Events of a run that somebody deleted are answered as a conflict too, one by one, and the rest of
+the batch is stored. A refused batch would be sent again and again by clients with a queue, and an
+answer they do not know would stop them.
 """
 
 from __future__ import annotations
@@ -11,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -19,22 +24,24 @@ from eta_schemas import (
     CanonicalEvent,
     EventAttributes,
     EventType,
+    Identifier,
     SourceConfidence,
     SourceType,
     TaskStatus,
     TaskType,
 )
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import delete, func, or_, select
-from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from eta_api.changes import record_change
-from eta_api.db import utcnow
+from eta_api.db import insert_into, utcnow
+from eta_api.erasure import deleted_among, hold_runs
 from eta_api.models import Event, Run, Task, TaskDependency
 from eta_api.reducer import TIMING_VERSION, RunState, reduce_run, reduce_task
 
 ItemStatus = Literal["accepted", "duplicate", "conflict"]
+RUN_DELETED = "the run was deleted; the event was not stored"
 
 
 @dataclass
@@ -50,6 +57,8 @@ class IngestResult:
     accepted: int = 0
     duplicates: int = 0
     conflicts: int = 0
+    #: Those of the conflicts whose run was deleted.
+    discarded: int = 0
     items: list[ItemResult] = field(default_factory=list)
 
 
@@ -65,19 +74,18 @@ class WorkspaceMismatchError(Exception):
         self.indices = indices
 
 
+class _MovedOnError(Exception):
+    """A run was deleted, or a task reported in another run, since this batch was compared with
+    what is stored. Doing it again gives the right answer."""
+
+
 class TaskRunConflictError(Exception):
     def __init__(self, details: list[str]) -> None:
         super().__init__("task_id already belongs to a different run")
         self.details = details
 
 
-def insert_into(session: Session, model: Any) -> Any:
-    dialect = session.get_bind().dialect.name
-    if dialect == "postgresql":
-        return postgresql.insert(model)
-    if dialect == "sqlite":
-        return sqlite.insert(model)
-    raise RuntimeError(f"unsupported database dialect {dialect!r}")
+_IDENTIFIER: TypeAdapter[str] = TypeAdapter(Identifier)
 
 
 def canonical_payload(ev: CanonicalEvent) -> tuple[dict[str, Any], str]:
@@ -92,6 +100,14 @@ def canonical_payload(ev: CanonicalEvent) -> tuple[dict[str, Any], str]:
     return payload, digest
 
 
+def _known_id(raw: dict[str, Any]) -> str | None:
+    """The event's id for an error message, unless it is something else in the wrong place."""
+    try:
+        return _IDENTIFIER.validate_python(raw.get("event_id"))
+    except ValidationError:
+        return None
+
+
 def validate_batch(raw_events: list[dict[str, Any]], workspace_id: str) -> list[CanonicalEvent]:
     events: list[CanonicalEvent] = []
     errors: list[dict[str, Any]] = []
@@ -103,7 +119,7 @@ def validate_batch(raw_events: list[dict[str, Any]], workspace_id: str) -> list[
             errors.append(
                 {
                     "index": i,
-                    "event_id": raw.get("event_id") if isinstance(raw, dict) else None,
+                    "event_id": _known_id(raw),
                     "errors": [
                         {"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]}
                         for e in exc.errors(include_url=False, include_input=False)
@@ -126,26 +142,31 @@ def ingest_events(
     session: Session, workspace_id: str, raw_events: list[dict[str, Any]]
 ) -> IngestResult:
     events = validate_batch(raw_events, workspace_id)
+    for _ in range(4):
+        try:
+            return _store(session, workspace_id, events)
+        except _MovedOnError:
+            session.rollback()
+    return _store(session, workspace_id, events)
+
+
+def _store(session: Session, workspace_id: str, events: list[CanonicalEvent]) -> IngestResult:
     result = IngestResult()
+    deleted = deleted_among(session, workspace_id, {ev.run_id for ev in events})
 
     # --- task -> run consistency (task_id is unique per workspace) -------------------------
     batch_task_run: dict[str, str] = {}
     problems: list[str] = []
     for ev in events:
+        if ev.run_id in deleted:
+            continue
         prev = batch_task_run.setdefault(ev.task_id, ev.run_id)
         if prev != ev.run_id:
-            problems.append(f"task {ev.task_id!r} appears with runs {prev!r} and {ev.run_id!r}")
-    existing_tasks = {
-        t.task_id: t.run_id
-        for t in session.scalars(
-            select(Task).where(Task.workspace_id == workspace_id, Task.task_id.in_(batch_task_run))
-        )
-    }
+            problems.append(f"task {ev.task_id!r} appears with more than one run")
+    existing_tasks = _runs_of(session, workspace_id, batch_task_run)
     for task_id, run_id in batch_task_run.items():
         if task_id in existing_tasks and existing_tasks[task_id] != run_id:
-            problems.append(
-                f"task {task_id!r} belongs to run {existing_tasks[task_id]!r}, not {run_id!r}"
-            )
+            problems.append(f"task {task_id!r} already belongs to another run than {run_id!r}")
     if problems:
         raise TaskRunConflictError(problems)
 
@@ -163,6 +184,11 @@ def ingest_events(
     touched_tasks: dict[str, str] = {}
     now = utcnow()
     for i, ev in enumerate(events):
+        if ev.run_id in deleted:
+            result.conflicts += 1
+            result.discarded += 1
+            result.items.append(ItemResult(i, ev.event_id, "conflict", RUN_DELETED))
+            continue
         payload, digest = canonical_payload(ev)
         if ev.event_id in stored_hash:
             if stored_hash[ev.event_id] == digest:
@@ -215,6 +241,11 @@ def ingest_events(
         .values([{"workspace_id": workspace_id, "run_id": r} for r in run_ids])
         .on_conflict_do_nothing()
     )
+    # From here on nobody can delete them. What was deleted up to now shows here.
+    if len(hold_runs(session, workspace_id, run_ids)) < len(run_ids) or deleted_among(
+        session, workspace_id, run_ids
+    ):
+        raise _MovedOnError
     session.execute(
         insert_into(session, Task)
         .values(
@@ -225,6 +256,8 @@ def ingest_events(
         )
         .on_conflict_do_nothing()
     )
+    if _runs_of(session, workspace_id, touched_tasks) != touched_tasks:
+        raise _MovedOnError  # reported in another run at the same time
     for chunk_start in range(0, len(to_insert), 500):
         session.execute(
             insert_into(session, Event)
@@ -236,6 +269,15 @@ def ingest_events(
     record_change(session, workspace_id, run_ids=run_ids, task_ids=sorted(touched_tasks))
     session.commit()
     return result
+
+
+def _runs_of(session: Session, workspace_id: str, task_ids: Iterable[str]) -> dict[str, str]:
+    rows = session.execute(
+        select(Task.task_id, Task.run_id).where(
+            Task.workspace_id == workspace_id, Task.task_id.in_(list(task_ids))
+        )
+    )
+    return {task_id: run_id for task_id, run_id in rows}
 
 
 def _check_dependencies(
@@ -271,11 +313,10 @@ def _check_dependencies(
         run_id, workflow_id = known.get(upstream, (ev.run_id, None))
         problem = None
         if run_id != ev.run_id:
-            problem = f"upstream task {upstream!r} belongs to run {run_id!r}, not {ev.run_id!r}"
+            problem = f"upstream task {upstream!r} belongs to another run than {ev.run_id!r}"
         elif None not in (workflow_id, ev.workflow_id) and workflow_id != ev.workflow_id:
             problem = (
-                f"upstream task {upstream!r} belongs to workflow {workflow_id!r}, "
-                f"not {ev.workflow_id!r}"
+                f"upstream task {upstream!r} belongs to another workflow than {ev.workflow_id!r}"
             )
         if problem:
             where = ["attributes", "upstream_task_id"]

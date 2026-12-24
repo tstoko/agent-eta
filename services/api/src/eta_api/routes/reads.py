@@ -22,7 +22,7 @@ from eta_api.api_models import (
     TaskListItem,
     TaskOut,
 )
-from eta_api.auth import PrincipalDep
+from eta_api.auth import AnyKey, Reader, scope_names
 from eta_api.deps import get_now, get_session
 from eta_api.listing import (
     IS_TASK,
@@ -103,12 +103,12 @@ def _not_found(kind: str, ident: str) -> HTTPException:
 
 @router.get("/runs", response_model=RunList)
 def list_runs(
-    principal: PrincipalDep,
+    principal: Reader,
     session: SessionDep,
     status_filter: Annotated[str | None, Query(alias="status")] = None,
     workflow_id: str | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
 ) -> RunList:
     q = select(Run).where(Run.workspace_id == principal.workspace_id)
     if status_filter:
@@ -125,7 +125,7 @@ def list_runs(
 
 
 @router.get("/runs/{run_id}", response_model=RunDetail)
-def get_run(run_id: str, principal: PrincipalDep, session: SessionDep) -> RunDetail:
+def get_run(run_id: str, principal: Reader, session: SessionDep) -> RunDetail:
     ws = principal.workspace_id
     run = session.get(Run, (ws, run_id))
     if run is None:
@@ -162,10 +162,10 @@ def get_run(run_id: str, principal: PrincipalDep, session: SessionDep) -> RunDet
 @router.get("/runs/{run_id}/events", response_model=EventList)
 def get_run_events(
     run_id: str,
-    principal: PrincipalDep,
+    principal: Reader,
     session: SessionDep,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
     order: Order = "asc",
 ) -> EventList:
     ws = principal.workspace_id
@@ -176,7 +176,7 @@ def get_run_events(
 
 @router.get("/tasks", response_model=TaskList)
 def list_tasks(
-    principal: PrincipalDep,
+    principal: Reader,
     session: SessionDep,
     now: Annotated[datetime, Depends(get_now)],
     state: Annotated[
@@ -194,7 +194,7 @@ def list_tasks(
     workflow_id: str | None = None,
     run_id: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
 ) -> TaskList:
     """Tasks of all runs, latest activity first, with what each one is waiting for now and the
     last stored forecast of the open ones. Computes nothing: ``POST /v1/tasks/forecasts`` does."""
@@ -244,7 +244,7 @@ def list_tasks(
 
 
 @router.get("/task-filters", response_model=TaskFilterValues)
-def get_task_filters(principal: PrincipalDep, session: SessionDep) -> TaskFilterValues:
+def get_task_filters(principal: Reader, session: SessionDep) -> TaskFilterValues:
     """Values that a list of tasks can be filtered by."""
     return filter_values(session, principal.workspace_id)
 
@@ -252,7 +252,7 @@ def get_task_filters(principal: PrincipalDep, session: SessionDep) -> TaskFilter
 @router.get("/tasks/{task_id}", response_model=TaskDetail)
 def get_task(
     task_id: str,
-    principal: PrincipalDep,
+    principal: Reader,
     session: SessionDep,
     include_events: Annotated[
         bool, Query(description="Without them, the history of a long task is not read")
@@ -273,10 +273,10 @@ def get_task(
 @router.get("/tasks/{task_id}/events", response_model=EventList)
 def get_task_events(
     task_id: str,
-    principal: PrincipalDep,
+    principal: Reader,
     session: SessionDep,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=10**9)] = 0,
     order: Order = "asc",
 ) -> EventList:
     ws = principal.workspace_id
@@ -301,15 +301,17 @@ def _upstream(session: Session, workspace_id: str, task_ids: list[str]) -> dict[
 
 @router.get("/session", response_model=SessionOut)
 def get_session_info(
-    principal: PrincipalDep, session: SessionDep, now: Annotated[datetime, Depends(get_now)]
+    principal: AnyKey, session: SessionDep, now: Annotated[datetime, Depends(get_now)]
 ) -> SessionOut:
-    """Which workspace the caller's key belongs to. A client can check a key with this."""
+    """Which workspace the caller's key belongs to and what it may do. Works with every valid
+    key, so a client can check one with this."""
     workspace = session.get(Workspace, principal.workspace_id)
     return SessionOut.model_validate(
         {
             "workspace_id": principal.workspace_id,
             "workspace_name": workspace.name if workspace else principal.workspace_id,
             "auth_mode": principal.auth_mode,
+            "scopes": scope_names(principal.scopes),
             "server_version": __version__,
             "as_of": now,
         }

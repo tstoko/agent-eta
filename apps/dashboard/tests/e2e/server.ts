@@ -45,8 +45,8 @@ export class Server {
   }
 
   async prepare(): Promise<void> {
-    this.#cli("migrate");
-    const created = JSON.parse(this.#cli("create-workspace", "wk_e2e", "--name", "Test workspace"));
+    this.cli("migrate");
+    const created = JSON.parse(this.cli("create-workspace", "wk_e2e", "--name", "Test workspace"));
     this.key = (created as { api_key: string }).api_key;
     this.#port = await new Promise((resolve) => {
       const probe = createServer().listen(0, "127.0.0.1", () => {
@@ -57,7 +57,7 @@ export class Server {
     await this.start();
   }
 
-  #cli(...args: string[]): string {
+  cli(...args: string[]): string {
     return execFileSync("uv", ["run", "--no-sync", "eta-api", ...args], {
       cwd: repo,
       env: this.#env,
@@ -156,10 +156,24 @@ export class Server {
     }
   }
 
-  /** There is no command for this yet. */
+  /** Another key of the same workspace, for example `admin,read`. */
+  makeKey(scopes: string): string {
+    const made = this.cli("keys", "create", "wk_e2e", "--scopes", scopes);
+    return (JSON.parse(made) as { api_key: string }).api_key;
+  }
+
   revokeKeys(): void {
+    for (const { key_id } of JSON.parse(this.cli("keys", "list")) as { key_id: number }[]) {
+      this.cli("keys", "revoke", String(key_id));
+    }
+  }
+
+  /** Let runs look as if their last event had been received some days ago. */
+  age(days: number, ...runs: string[]): void {
     const db = new DatabaseSync(`${this.folder}/eta.db`);
-    db.exec("UPDATE api_keys SET revoked_at = '2026-01-01 00:00:00.000000'");
+    const at = new Date(Date.now() - days * 86_400_000).toISOString();
+    const change = db.prepare("UPDATE runs SET updated_at = ? WHERE run_id = ?");
+    for (const run of runs) change.run(at.replace("T", " ").replace("Z", "000"), run);
     db.close();
   }
 }
@@ -189,9 +203,14 @@ export const test = base.extend<{ server: Server; dashboard: Page }>({
 });
 
 /** Enter the key, as a user does. */
-export async function open(page: Page, server: Server, path = "/dashboard/"): Promise<void> {
+export async function open(
+  page: Page,
+  server: Server,
+  path = "/dashboard/",
+  key = server.key,
+): Promise<void> {
   await page.goto(server.url + path);
-  await page.getByLabel("API key of your workspace").fill(server.key);
+  await page.getByLabel("API key of your workspace").fill(key);
   await page.getByRole("button", { name: "Open workspace" }).click();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 }

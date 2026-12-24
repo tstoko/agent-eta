@@ -5,9 +5,10 @@ import type { SessionOut } from "./api/types.ts";
 import { Shell, type Theme } from "./components/Shell.tsx";
 import { Empty, Heading, Notice } from "./components/ui.tsx";
 import { Link, Router, parseRoute, paths, useLocation, type Route } from "./lib/router.tsx";
-import { ServerClock, SessionContext } from "./lib/session.tsx";
+import { ServerClock, SessionContext, useMay } from "./lib/session.tsx";
 import type { Zone } from "./lib/time.ts";
 import { CalibrationPage } from "./pages/Calibration.tsx";
+import { DataPage } from "./pages/Data.tsx";
 import { RunPage } from "./pages/Run.tsx";
 import { TaskPage } from "./pages/Task.tsx";
 import { TasksPage } from "./pages/Tasks.tsx";
@@ -169,6 +170,8 @@ function pageOf(route: Route): ReactNode {
       return <WorkflowPage key={route.id} id={route.id} />;
     case "calibration":
       return <CalibrationPage />;
+    case "data":
+      return <DataPage />;
     case "missing":
       return (
         <>
@@ -189,10 +192,25 @@ function Pages(settings: {
 }): ReactNode {
   const { path } = useLocation();
   const route = parseRoute(path);
+  const reads = useMay("read");
   return (
     <Shell route={route} {...settings}>
-      {pageOf(route)}
+      {reads || route.page === "data" ? pageOf(route) : <NothingToRead />}
     </Shell>
+  );
+}
+
+function NothingToRead(): ReactNode {
+  return (
+    <>
+      <Heading>This key cannot read</Heading>
+      <Empty title="Tasks and workflows need a key with the scope read">
+        <p>
+          <Link to={paths.data()}>Data &amp; privacy</Link> says what this one may do and how to get
+          another.
+        </p>
+      </Empty>
+    </>
   );
 }
 

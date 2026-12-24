@@ -119,6 +119,17 @@ export interface CurrentWorkflowForecast {
   up_to_date: boolean;
 }
 
+export interface DeletedRunOut {
+  run_id: string;
+  runs: number;
+  tasks: number;
+  events: number;
+  task_forecasts: number;
+  workflow_forecasts: number;
+  forecasts_of_other_runs: number;
+  runs_still_naming_it: number;
+}
+
 export interface DependencyOut {
   upstream_task_id: string;
   downstream_task_id: string;
@@ -211,6 +222,21 @@ export interface QuantileScore {
   pinball: number;
 }
 
+export interface RetentionOut {
+  run_days: number | null;
+  forecast_days: number | null;
+  updated_at: string | null;
+  checked_every_seconds: number | null;
+  last_checked_at: string | null;
+}
+
+export interface RetentionPreview {
+  runs: number;
+  events: number;
+  forecasts: number;
+  open_runs_kept: number;
+}
+
 export interface RunDetail {
   run_id: string;
   workflow_id: string | null;
@@ -264,11 +290,33 @@ export interface SessionOut {
   workspace_id: string;
   workspace_name: string;
   auth_mode: "local" | "api_key";
+  scopes: ("ingest" | "read" | "admin")[];
   server_version: string;
   as_of: string;
 }
 
+export interface SharedTrainingOut {
+  allowed: boolean;
+  decided_at: string | null;
+  statement: string;
+  statement_version: string;
+  in_use: false;
+}
+
 export type SourceType = "browser_observed" | "sdk_instrumented" | "otel_imported" | "manual" | "public_dataset" | "customer_import" | "benchmark_run";
+
+export interface StoredData {
+  workspace_id: string;
+  as_of: string;
+  runs: number;
+  tasks: number;
+  events: number;
+  workflows: number;
+  task_forecasts: number;
+  workflow_forecasts: number;
+  deleted_runs: number;
+  oldest_run_at: string | null;
+}
 
 export interface StoredTaskForecast {
   forecast_id: string;

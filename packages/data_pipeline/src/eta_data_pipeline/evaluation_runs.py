@@ -13,6 +13,8 @@ from eta_evaluation import EVALUATOR_VERSION, EvalRow, evaluate
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from eta_data_pipeline.rights import require_snapshot
+
 _OUTCOMES: dict[str, Literal["completed", "stopped", "open"]] = {
     "success": "completed",
     "failure": "stopped",
@@ -25,6 +27,9 @@ CATEGORICAL_FEATURES = ("first_input_event_type", "step_trigger")
 
 
 def load_rows(session: Session, snapshot_id: str) -> list[EvalRow]:
+    """The records of a snapshot. The only way in which any of them reaches an evaluation, so this
+    is where it is checked that all of them may still be used."""
+    require_snapshot(session, snapshot_id)
     stmt = (
         select(
             DatasetRecord.record_id,
@@ -92,15 +97,15 @@ def load_rows(session: Session, snapshot_id: str) -> list[EvalRow]:
             )
         )
     rows.sort(key=lambda r: (r.reference_time, r.record_id))
+    # The calculation that follows can take minutes; a withdrawal must not wait for it.
+    session.rollback()
     return rows
 
 
 def run_evaluation(
     session: Session, snapshot_id: str, *, train_fraction: float = 0.7, min_n: int = 30
 ) -> EvaluationRun:
-    snap = session.get(TrainingSnapshot, snapshot_id)
-    if snap is None:
-        raise KeyError(f"unknown snapshot {snapshot_id}")
+    require_snapshot(session, snapshot_id)
     config = {"train_fraction": train_fraction, "min_n": min_n, "snapshot_id": snapshot_id}
     run_id = hashlib.sha256(
         json.dumps({**config, "evaluator": EVALUATOR_VERSION}, sort_keys=True).encode()
@@ -118,6 +123,7 @@ def run_evaluation(
         results=results,
         created_at=datetime.now(UTC),
     )
+    require_snapshot(session, snapshot_id)  # the calculation can take long
     session.add(run)
     session.commit()
     return run

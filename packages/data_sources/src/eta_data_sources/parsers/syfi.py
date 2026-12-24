@@ -31,6 +31,7 @@ from eta_data_sources.parsers.base import (
     Parsed,
     ParseItem,
     Rejection,
+    as_list,
     h,
     iso_to_dt,
     load_json_lines,
@@ -113,7 +114,7 @@ class SyfiParser:
     ) -> Iterator[ParseItem]:
         key = f"syfi/s/{group}/r{rnd}"
         events: list[tuple[datetime, str]] = []
-        for e in row.get("timing_events") or []:
+        for e in as_list(row.get("timing_events")):
             if isinstance(e, dict):
                 ts = iso_to_dt(e.get("timestamp"))
                 if ts is not None and isinstance(e.get("event_type"), str):
@@ -131,7 +132,7 @@ class SyfiParser:
         start, end = inputs[-1], outputs[-1]
         harness = short(row.get("provider"))
         actor = h(_SRC, "user", row["user"]) if row.get("user") else None
-        tools = [t for t in row.get("tools") or [] if isinstance(t, dict)]
+        tools = [t for t in as_list(row.get("tools")) if isinstance(t, dict)]
         model = short(row.get("model"), 120)
 
         agg = sessions.get(group)

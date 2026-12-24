@@ -1,5 +1,5 @@
 /** Small pieces used everywhere. */
-import { useEffect, useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { ApiError } from "../api/client.ts";
 import { useNow, useSession, type Resource } from "../lib/session.tsx";
 import type { StateView } from "../lib/state.ts";
@@ -93,6 +93,52 @@ export function Notice({
       </svg>
       <div>{children}</div>
     </div>
+  );
+}
+
+/** A question that has to be answered before anything happens. Escape means no. */
+export function Confirm({
+  title,
+  action,
+  busy,
+  onConfirm,
+  onCancel,
+  children,
+}: {
+  title: string;
+  action: string;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  children: ReactNode;
+}): ReactNode {
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const shown = dialog.current;
+    shown?.showModal();
+    return () => shown?.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={id}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onCancel();
+      }}
+    >
+      <h2 id={id}>{title}</h2>
+      {children}
+      <div className="buttons">
+        <button type="button" autoFocus disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className="danger" disabled={busy} onClick={onConfirm}>
+          {action}
+        </button>
+      </div>
+    </dialog>
   );
 }
 

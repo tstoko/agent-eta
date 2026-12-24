@@ -16,7 +16,7 @@ import {
 } from "../components/ui.tsx";
 import { useTaskForecasts } from "../lib/forecasts.ts";
 import { Link, paths, useLocation } from "../lib/router.tsx";
-import { useFollow, useResource, useSession } from "../lib/session.tsx";
+import { useFollow, useMay, useResource, useSession } from "../lib/session.tsx";
 import { hasEnded, shortId, stateOfRun } from "../lib/state.ts";
 import { formatDuration, parseTime } from "../lib/time.ts";
 
@@ -24,6 +24,7 @@ const LIMIT = 50;
 
 export function RunPage({ id }: { id: string }): ReactNode {
   const { api } = useSession();
+  const admin = useMay("admin");
   const { params, go } = useLocation();
   const offset = Math.max(0, Number.parseInt(params.get("offset") ?? "0", 10) || 0);
   useFollow({ run_id: id });
@@ -50,6 +51,11 @@ export function RunPage({ id }: { id: string }): ReactNode {
       <div className="title">
         <Heading>{`Run ${shortId(id)}`}</Heading>
         {run.data && <StateBadge state={stateOfRun(run.data.status, run.data.tasks)} />}
+        {run.data && admin && (
+          <Link className="aside" to={paths.data(id)}>
+            Delete this run…
+          </Link>
+        )}
       </div>
       <Loaded of={run} what="run">
         {(r) => {

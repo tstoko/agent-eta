@@ -19,6 +19,7 @@ export type Route =
   | { page: "workflows" }
   | { page: "workflow"; id: string }
   | { page: "calibration" }
+  | { page: "data" }
   | { page: "missing" };
 
 export function parseRoute(path: string): Route {
@@ -35,7 +36,9 @@ export function parseRoute(path: string): Route {
   if (rest.length > 0) return { page: "missing" };
   if (id === undefined) {
     if (first === "" || first === "tasks") return { page: "tasks" };
-    if (first === "workflows" || first === "calibration") return { page: first };
+    if (first === "workflows" || first === "calibration" || first === "data") {
+      return { page: first };
+    }
     return { page: "missing" };
   }
   if (first === "tasks") return { page: "task", id };
@@ -51,6 +54,8 @@ export const paths = {
   workflow: (id: string, run?: string) =>
     `${BASE}/workflows/${encodeURIComponent(id)}${run === undefined ? "" : `?run=${encodeURIComponent(run)}`}`,
   calibration: `${BASE}/calibration`,
+  data: (runToDelete?: string) =>
+    `${BASE}/data${runToDelete === undefined ? "" : `?run=${encodeURIComponent(runToDelete)}`}`,
 };
 
 interface Location {

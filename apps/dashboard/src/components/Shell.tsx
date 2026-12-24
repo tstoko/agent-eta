@@ -1,7 +1,7 @@
 /** Frame of every page: navigation, connection, and how times and colours are shown. */
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link, paths, useLocation, type Route } from "../lib/router.tsx";
-import { useLiveStatus, useNow, useSession } from "../lib/session.tsx";
+import { useLiveStatus, useMay, useNow, useSession } from "../lib/session.tsx";
 import type { Zone } from "../lib/time.ts";
 import { Notice, Time } from "./ui.tsx";
 
@@ -70,7 +70,9 @@ export function Shell({
     { to: paths.tasks, label: "Tasks", on: ["tasks", "task", "run"] },
     { to: paths.workflows, label: "Workflows", on: ["workflows", "workflow"] },
     { to: paths.calibration, label: "Calibration", on: ["calibration"] },
+    { to: paths.data(), label: "Data & privacy", on: ["data"] },
   ];
+  const reads = useMay("read");
   return (
     <>
       <a className="skip" href="#main">
@@ -86,11 +88,11 @@ export function Shell({
               </Link>
             ))}
           </nav>
-          <Connection />
+          {reads && <Connection />}
         </div>
       </header>
       <main id="main" ref={main}>
-        <Disconnected />
+        {reads && <Disconnected />}
         {children}
       </main>
       <footer>

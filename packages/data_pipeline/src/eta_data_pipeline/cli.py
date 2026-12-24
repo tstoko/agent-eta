@@ -23,8 +23,15 @@ from eta_data_pipeline.attribution import render_attribution
 from eta_data_pipeline.cache import DEFAULT_CACHE, fetch
 from eta_data_pipeline.evaluation_runs import run_evaluation, write_report
 from eta_data_pipeline.fixtures import make_fixture
-from eta_data_pipeline.importer import fixture_input, pinned_input, run_import, sync_all
+from eta_data_pipeline.importer import (
+    UnreadableSourceError,
+    fixture_input,
+    pinned_input,
+    run_import,
+    sync_all,
+)
 from eta_data_pipeline.predictor_runs import run_predictor_evaluation, write_predictor_report
+from eta_data_pipeline.rights import as_json, ledger, reconcile, render_ledger, withdraw
 from eta_data_pipeline.selection_runs import render_selection, run_selection, write_selection
 from eta_data_pipeline.snapshots import create_snapshot
 
@@ -113,6 +120,18 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--fixtures", type=Path, default=FIXTURES_ROOT)
     a.add_argument("--out", type=Path, default=FIXTURES_ROOT / "ATTRIBUTION.md")
 
+    w = sub.add_parser(
+        "withdraw", help="stop using a source, and invalidate everything made from it"
+    )
+    w.add_argument("source_id")
+    w.add_argument("--reason", required=True, help="recorded, at most 200 characters")
+    w.add_argument("--delete-records", action="store_true", help="also delete its imported records")
+
+    le = sub.add_parser(
+        "ledger", help="rights of every source, and everything that was made from it"
+    )
+    le.add_argument("--json", action="store_true")
+
     args = p.parse_args(argv)
     catalogue = load_catalogue()
 
@@ -155,6 +174,25 @@ def main(argv: list[str] | None = None) -> int:
             if args.cmd == "sources":  # sync
                 sync_all(session, catalogue)
                 print(f"synced {len(catalogue.sources)} sources")
+            elif args.cmd == "withdraw":
+                gone = withdraw(
+                    session,
+                    catalogue,
+                    args.source_id,
+                    args.reason,
+                    delete_records=args.delete_records,
+                )
+                _print(vars(gone))
+                print(
+                    "This counts for this database. To make it last, change the source's "
+                    "rights_status in catalogue.toml as well."
+                    + (" These files still contain it: see `files`." if gone.files else ""),
+                    file=sys.stderr,
+                )
+            elif args.cmd == "ledger":
+                reconcile(session, catalogue)
+                found = ledger(session, catalogue)
+                print(as_json(found) if args.json else render_ledger(found), end="")
             elif args.cmd == "import":
                 so = catalogue.get(args.source_id)
                 inp = (
@@ -259,6 +297,9 @@ def main(argv: list[str] | None = None) -> int:
     except RightsError as exc:
         print(f"rights gate: {exc}", file=sys.stderr)
         return 3
+    except UnreadableSourceError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     except (KeyError, FileNotFoundError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

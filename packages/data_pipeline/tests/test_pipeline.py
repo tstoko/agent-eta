@@ -377,7 +377,7 @@ def test_snapshot_excludes_workspace_namespace_and_inferred(
     )
     session.commit()
     snap = create_snapshot(session, CAT, name="x", target_type="tool_call")
-    assert snap.card["excluded_by_reason"]["not_public_namespace"] == 1
+    assert snap.card["excluded_by_reason"]["workspace_without_permission"] == 1
     assert snap.card["excluded_by_reason"]["completion_inferred"] == 1
     assert snap.card["excluded_by_reason"]["outcome_failure"] == 23
     assert snap.record_count == 30

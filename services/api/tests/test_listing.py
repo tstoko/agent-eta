@@ -155,7 +155,7 @@ def test_dashboard_files_and_headers(db: Database, tmp_path: Path) -> None:
     build = tmp_path / "dist"
     (build / "assets").mkdir(parents=True)
     (build / "index.html").write_text("<!doctype html>page")
-    (build / "assets" / "a.js").write_text("1")
+    (build / "assets" / "a-DMqbUJ73.js").write_text("1")
     from eta_api.config import Settings
 
     settings = Settings(database_url=db.url, dashboard_dir=build)
@@ -163,7 +163,7 @@ def test_dashboard_files_and_headers(db: Database, tmp_path: Path) -> None:
         page = c.get("/dashboard/workflows/any.id")
         assert page.text == "<!doctype html>page"
         assert "script-src 'self'" in page.headers["content-security-policy"]
-        assert "immutable" in c.get("/dashboard/assets/a.js").headers["cache-control"]
+        assert "immutable" in c.get("/dashboard/assets/a-DMqbUJ73.js").headers["cache-control"]
         for path in ("missing.js", "%2e%2e/%2e%2e/secret", "..%2f..%2fsecret"):
             assert c.get(f"/dashboard/assets/{path}").status_code == 404
         assert c.get("/v1/runs").headers["cache-control"] == "no-store"

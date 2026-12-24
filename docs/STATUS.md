@@ -85,7 +85,7 @@ Verification points from `MILESTONES.md`:
 - Cold-start transfer to an unseen model is weak in evaluation; such forecasts say so in `assumptions`.
 - No source records verified agent-session outcomes, so accuracy for whole agent runs is unmeasured.
 - `medium` confidence depends on the workspace's own finished forecasts. There is no higher label.
-- Every forecast request stores a snapshot; retention and deletion come with M6.
+- Every forecast request stores a snapshot, unless a recent one can be reused (M5).
 - Forecasts run one at a time per server process. Measured on the development laptop with SQLite,
   1,000 to 2,000 history rows and 100 running tasks: P95 45 ms sequentially and 487 ms with eight
   concurrent clients.
@@ -119,7 +119,7 @@ and 100 separate reporters into one run, lost no events.
 - A pool's capacity counts only the tasks of the same run.
 - Accuracy of workflow forecasts on real workflows is unmeasured, so their confidence label is never above `limited_history`.
 - At most 200 open tasks per forecast.
-- Every forecast request stores a snapshot (about 7 KB for 20 steps); retention comes with M6.
+- A snapshot of 20 steps takes about 7 KB.
 - A single task with thousands of events still slows down its own ingestion.
 
 ## M4 — Browser extension · done except for the live-site check
@@ -147,7 +147,7 @@ and 100 separate reporters into one run, lost no events.
 - Interface languages other than English are recognised only in part.
 - Ranges are not calibrated. The popup counts how often the first range was right once there are ten.
 - Sync reaches this computer, or servers named at build time.
-- Local history has no retention limit yet; that comes with M6. It can be exported and deleted.
+- Local history has no retention limit. It can be exported and deleted.
 
 ## M5 — Dashboard and developer experience · done
 Dashboard and live API: [`dashboard.md`](dashboard.md), ADR 0007. OpenTelemetry mapper, OpenAI Agents SDK processor, examples and
@@ -171,6 +171,36 @@ Dashboard and live API: [`dashboard.md`](dashboard.md), ADR 0007. OpenTelemetry 
 **Limitations**
 - Forecasts are stored only while somebody looks or asks, so calibration covers those moments only.
 - An earlier attempt of a retried step is not drawn, because its times are not kept.
-- Snapshots have no retention limit, and keys can be revoked only in the database, until M6.
 
-## Next: M6 — Privacy, security, packaging and beta
+## M6 — Privacy, security, packaging and beta
+### Data control and security · done
+Decisions: ADR 0009. Threats, evidence, what was found and what is open: [`security-review.md`](security-review.md). Migration `0006`.
+
+| point | evidence |
+|---|---|
+| Export of everything, streamed, from one moment; events can be sent back | `services/api/tests/test_export.py`, [`export-format.md`](export-format.md) |
+| Deleting a run or a workspace leaves nothing, and nothing comes back | `test_erasure.py`, `test_erasure_races.py` (simultaneous ingestion and forecasting, PostgreSQL) |
+| Retention: off by default, open runs kept, one server process at a time | `test_retention.py` |
+| Keys with scopes, expiry and last use; keys from before keep working | `test_keys.py` |
+| Every route against missing, revoked and expired keys, wrong scopes and another workspace | `test_authorisation.py`, routes read from the application |
+| Limits, logs and errors | `test_hardening.py`, partly against a server started as in the container |
+| Permission for shared training, off by default; withdrawal of a source reaches snapshots and evaluations | `packages/data_pipeline/tests/test_rights.py`, `eta-data ledger` |
+| Privacy review of every imported source | [`source-privacy-review.md`](source-privacy-review.md) |
+| Dashboard page for data and privacy | `apps/dashboard/tests/e2e/dashboard.spec.ts` |
+
+Measured on the development laptop with 20,000 events in 40 runs: export of 24 MB in about 1 s with 7 to 10 MB more memory in the server;
+deleting a run of 500 events 0.05 s (PostgreSQL) and 0.16 s (SQLite). Storing 1,000 events takes about 10% longer than before M6.
+
+**Not verified**
+- An independent security audit, a deployment, and any reverse proxy in front.
+- Known vulnerabilities in Python packages.
+- Large workspaces: deletion and export were tried with 20,000 events, not with millions.
+
+**Limitations**
+- Access belongs to keys; there are no user accounts.
+- Limits are counted per server process, and there is no storage quota.
+- Declared workflows and the graphs of past revisions can only be removed with the whole workspace.
+- The open risks are listed in the security review.
+
+### Packaging and release
+Documented by the packaging part of M6.

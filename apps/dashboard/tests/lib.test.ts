@@ -4,6 +4,7 @@ import { generate, target } from "../scripts/apiTypes.mjs";
 import { effectText } from "../src/components/Changes.tsx";
 import { elapsedSeconds } from "../src/components/estimates.tsx";
 import { stretches } from "../src/components/ForecastChart.tsx";
+import { exportEnd, periodText } from "../src/lib/data.ts";
 import {
   reasonText,
   remainingText,
@@ -274,4 +275,33 @@ it("addresses lead back to what they were made for", () => {
   expect(parseRoute("/dashboard")).toEqual({ page: "tasks" });
   expect(parseRoute("/dashboard/tasks/%E0")).toEqual({ page: "missing" });
   expect(parseRoute("/dashboard/tasks/a/b")).toEqual({ page: "missing" });
+});
+
+describe("data and privacy", () => {
+  it("only takes a file with its last line for a complete export", () => {
+    const end = '{"type":"end","lines":{"event":2}}';
+    expect(exportEnd(`{"type":"event"}\n${end}\n`)).toBe(true);
+    for (const cut of [
+      "",
+      '{"type":"event"}\n',
+      `x\n${end.slice(0, -1)}`,
+      `${end}\n{"type":"run"}\n`,
+    ]) {
+      expect(exportEnd(cut)).toBe(false);
+    }
+  });
+  it("names periods, and keeping as what it is", () => {
+    expect([null, 1, 30, 365, 400].map(periodText)).toEqual([
+      "Until somebody deletes them",
+      "1 day",
+      "30 days",
+      "1 year",
+      "400 days",
+    ]);
+  });
+  it("has an address, with the run to delete", () => {
+    expect(paths.data("a/b")).toBe("/dashboard/data?run=a%2Fb");
+    expect(parseRoute("/dashboard/data")).toEqual({ page: "data" });
+    expect(parseRoute("/dashboard/data/x")).toEqual({ page: "missing" });
+  });
 });

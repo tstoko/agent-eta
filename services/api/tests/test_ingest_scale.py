@@ -183,7 +183,7 @@ def test_dependency_on_a_task_of_another_run_is_rejected_by_index(
     r = post(client, h, ev("task_queued", "b", "r2"), dependency("b", "a", "r2"))
     assert r.status_code == 422
     [bad] = r.json()["detail"]["invalid"]
-    assert bad["index"] == 1 and "belongs to run 'r1'" in bad["errors"][0]["msg"]
+    assert bad["index"] == 1 and "belongs to another run than" in bad["errors"][0]["msg"]
     assert client.get("/v1/tasks/b", headers=h).status_code == 404  # nothing was stored
     # Both tasks in one batch are checked as well.
     r = post(client, h, ev("task_queued", "c", "r3"), dependency("d", "c", "r4"))
@@ -194,7 +194,7 @@ def test_dependency_across_workflows_is_rejected(client: TestClient, workspace: 
     h = workspace("wk_a")
     post(client, h, ev("task_started", "a", "r1", workflow_id="w1"))
     r = post(client, h, dependency("b", "a", workflow_id="w2"))
-    assert r.status_code == 422 and "workflow 'w1'" in r.text
+    assert r.status_code == 422 and "another workflow" in r.text
     assert post(client, h, dependency("b", "a", workflow_id="w1")).status_code == 200
     assert post(client, h, dependency("c", "a")).status_code == 200
 
