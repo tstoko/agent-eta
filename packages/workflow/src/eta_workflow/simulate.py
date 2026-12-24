@@ -127,12 +127,14 @@ class TaskOutcome:
     waiting_for: tuple[str, ...]
     #: Set when there is no forecast of the finish.
     reason: Problem | None
-    #: Root causes of every missing quantile, most important first.
+    #: Root causes if a quantile is missing, most important first.
     limited_by: tuple[Limit, ...]
 
 
 @dataclass(frozen=True)
 class Bottleneck:
+    """Ranked: first tasks whose own time is unknown, then by the time they contribute."""
+
     task_id: str
     criticality: float
     critical_seconds: float
@@ -399,7 +401,7 @@ def _summarise(model: _Model, seconds: Floats, s: _Schedule, cfg: SimulationConf
         finish = _estimate(s.finish[:, i], cfg.quantiles)
         known = ~never[:, i]
         spent = np.where(s.critical[:, i] & known, s.finish[:, i] - s.start[:, i], 0.0)
-        limits = causes.of([i], never[:, i])
+        limits = causes.of([i], never[:, i], finish)
         tasks[task.task_id] = TaskOutcome(
             task_id=task.task_id,
             start={} if model.running[i] else _estimate(s.start[:, i], cfg.quantiles).quantiles,
@@ -418,11 +420,16 @@ def _summarise(model: _Model, seconds: Floats, s: _Schedule, cfg: SimulationConf
         nothing = Estimate(dict.fromkeys(cfg.quantiles), 1.0)
         return Simulation(nothing, tasks, (), (), 0.0, None, (), True, cfg)
     completion = _estimate(s.finish[:, counted].max(axis=1), cfg.quantiles)
-    limits = causes.of(counted, never[:, counted].any(axis=1))
+    limits = causes.of(counted, never[:, counted].any(axis=1), completion)
     path, share = _usual_path(model, s)
     ranked = sorted(
         (t for t in tasks.values() if t.criticality > 0),
-        key=lambda t: (-t.criticality, -t.critical_seconds, t.task_id),
+        key=lambda t: (
+            t.task_id not in causes.stopped,
+            -t.critical_seconds,
+            -t.criticality,
+            t.task_id,
+        ),
     )
     return Simulation(
         completion=completion,
@@ -466,9 +473,11 @@ class _Causes:
                 problem = task.duration
             if problem is not None:
                 self._own[i] = (problem, np.ones(len(seconds), dtype=np.bool_))
-            elif (beyond := seconds[:, i] >= NEVER).any():
+            elif (beyond := (seconds[:, i] >= NEVER) & (s.start[:, i] < NEVER)).any():
                 tail = Problem("insufficient_history", "beyond_supported_history")
                 self._own[i] = (tail, beyond)
+        #: Tasks with no known time of their own in any schedule.
+        self.stopped = {model.ids[i] for i, (_, when) in self._own.items() if when.all()}
         self._slot_holders: dict[int, list[int]] = {}
         for _, members in model.pools:
             for i in np.flatnonzero(members & s.slot_never.any(axis=0)).tolist():
@@ -486,14 +495,22 @@ class _Causes:
                     pending.append(j)
         return {i for i in seen if i in self._own}
 
-    def of(self, targets: Sequence[int], unknown: Bools) -> tuple[Limit, ...]:
-        """Origins of the schedules in ``unknown``, blocked tasks first, then by share."""
+    def of(self, targets: Sequence[int], unknown: Bools, of: Estimate) -> tuple[Limit, ...]:
+        """Origins of the schedules in ``unknown``, blocked tasks first, then by share.
+
+        Empty if no quantile is missing. If some origins suffice to hide the median, only those
+        are named: the rest would not matter until they are resolved.
+        """
+        if all(v is not None for v in of.quantiles.values()):
+            return ()
         limits = []
         for i in self._origins(targets):
             problem, when = self._own[i]
             share = float((when & unknown).mean())
             if share > 0:
                 limits.append(Limit(self._model.ids[i], problem, share))
+        if any(x.share >= 0.5 for x in limits):
+            limits = [x for x in limits if x.share >= 0.5]
         limits.sort(key=lambda x: (x.problem.reason != "blocked", -x.share, x.task_id))
         return tuple(limits)
 

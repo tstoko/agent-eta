@@ -269,10 +269,12 @@ class WorkflowForecast(Base):
         ForeignKeyConstraint(
             ["workspace_id", "run_id"], ["runs.workspace_id", "runs.run_id"], ondelete="CASCADE"
         ),
-        Index("ix_workflow_forecasts_ws_run", "workspace_id", "run_id", "generated_at"),
+        Index("ix_workflow_forecasts_ws_run", "workspace_id", "run_id", "id"),
     )
 
-    forecast_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    #: Storage order. Times of simultaneous requests can tie or be out of order.
+    id: Mapped[int] = mapped_column(BigId, primary_key=True, autoincrement=True)
+    forecast_id: Mapped[str] = mapped_column(String(36), unique=True)
     workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
     workflow_id: Mapped[str] = mapped_column(String(128))
     run_id: Mapped[str] = mapped_column(String(128))

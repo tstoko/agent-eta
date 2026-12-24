@@ -70,7 +70,7 @@ class TaskRunConflictError(Exception):
         self.details = details
 
 
-def _insert(session: Session, model: Any) -> Any:
+def insert_into(session: Session, model: Any) -> Any:
     dialect = session.get_bind().dialect.name
     if dialect == "postgresql":
         return postgresql.insert(model)
@@ -210,12 +210,12 @@ def ingest_events(
     # --- ensure parent rows, insert events -------------------------------------------------
     run_ids = sorted(set(touched_tasks.values()))
     session.execute(
-        _insert(session, Run)
+        insert_into(session, Run)
         .values([{"workspace_id": workspace_id, "run_id": r} for r in run_ids])
         .on_conflict_do_nothing()
     )
     session.execute(
-        _insert(session, Task)
+        insert_into(session, Task)
         .values(
             [
                 {"workspace_id": workspace_id, "task_id": t, "run_id": r, "anomalies": []}
@@ -226,7 +226,7 @@ def ingest_events(
     )
     for chunk_start in range(0, len(to_insert), 500):
         session.execute(
-            _insert(session, Event)
+            insert_into(session, Event)
             .values(to_insert[chunk_start : chunk_start + 500])
             .on_conflict_do_nothing(index_elements=["workspace_id", "event_id"])
         )

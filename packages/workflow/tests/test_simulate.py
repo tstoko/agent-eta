@@ -477,6 +477,29 @@ def test_bottleneck_ranking_prefers_the_likely_delay_over_the_longest_task() -> 
     assert s.tasks["long_but_free"].criticality == 0.0
 
 
+def test_a_long_likely_delay_outranks_a_short_certain_one_and_a_failure_outranks_both() -> None:
+    edges = [("long", "join"), ("short", "join")]
+    tasks = [
+        SimTask("long", "running", Exponential(50)),
+        SimTask("short", "running", Exponential(10)),
+        pending("join", 1),
+    ]
+    s = sim(tasks, edges, runs=2000)
+    assert s.tasks["long"].criticality < s.tasks["join"].criticality == 1.0
+    assert [b.task_id for b in s.bottlenecks] == ["long", "short", "join"]
+    failed = sim([SimTask("short", "failed"), tasks[0], tasks[2]], edges)
+    assert failed.bottlenecks[0].task_id == "short"
+
+
+def test_causes_are_named_only_when_they_matter() -> None:
+    rare = SimTask("A", "running", Tail(5, beyond=0.04))
+    chain = [rare, pending("B", 1)]
+    s = sim(chain, [("A", "B")], runs=2000)
+    assert s.completion.support < 1 and s.limited_by == ()  # P50, P80 and P90 are all known
+    s = sim([*chain, SimTask("C", "failed")], [("A", "B"), ("C", "B")], runs=2000)
+    assert [x.task_id for x in s.limited_by] == ["C"]
+
+
 def test_critical_path_changes_when_a_task_slows_down() -> None:
     edges = [("A", "C"), ("B", "D"), ("C", "end"), ("D", "end")]
     base = [running("A", 4), running("B", 7), pending("C", 2), pending("D", 2), pending("end", 1)]

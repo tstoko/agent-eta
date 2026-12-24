@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,6 +23,8 @@ class Settings(BaseSettings):
     #: An unfinished task silent for longer than this is only known to have lasted until its
     #: last event, not until now.
     stale_task_seconds: float = 86_400.0
+    #: Simulated schedules per workflow forecast.
+    workflow_simulation_runs: Annotated[int, Field(ge=100, le=100_000)] = 2000
     log_level: str = "INFO"
 
 

@@ -17,6 +17,7 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 JSON = sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), "postgresql")
+BIG_ID = sa.BigInteger().with_variant(sa.Integer(), "sqlite")
 STAMP = sa.DateTime(timezone=True)
 
 # Plain ADD/DROP COLUMN on purpose, as in 0003. ``eta-api migrate`` fills the task columns of
@@ -65,6 +66,7 @@ def upgrade() -> None:
     )
     op.create_table(
         "workflow_forecasts",
+        sa.Column("id", BIG_ID, autoincrement=True, nullable=False),
         sa.Column("forecast_id", sa.String(36), nullable=False),
         sa.Column("workspace_id", sa.String(128), nullable=False),
         sa.Column("workflow_id", sa.String(128), nullable=False),
@@ -85,12 +87,13 @@ def upgrade() -> None:
             ["runs.workspace_id", "runs.run_id"],
             ondelete="CASCADE",
         ),
-        sa.PrimaryKeyConstraint("forecast_id"),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("forecast_id", name="uq_workflow_forecasts_forecast"),
     )
     op.create_index(
         "ix_workflow_forecasts_ws_run",
         "workflow_forecasts",
-        ["workspace_id", "run_id", "generated_at"],
+        ["workspace_id", "run_id", "id"],
     )
     op.create_index("ix_runs_ws_workflow", "runs", ["workspace_id", "workflow_id"])
     postgres = op.get_bind().dialect.name == "postgresql"

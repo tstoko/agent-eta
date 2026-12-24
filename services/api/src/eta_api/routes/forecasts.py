@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import math
 from datetime import datetime
-from threading import Lock
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -12,16 +11,19 @@ from eta_api.api_models import CalibrationOut, TaskForecastOut
 from eta_api.auth import PrincipalDep
 from eta_api.config import Settings
 from eta_api.deps import get_now, get_session, settings_dep
-from eta_api.forecasting import Selection, calibration, forecast_task
+from eta_api.forecasting import (
+    ONE_AT_A_TIME,
+    Histories,
+    Selection,
+    calibration,
+    forecast_task,
+)
 from eta_api.models import Task
+from eta_api.workflows import schedule_task
 
 router = APIRouter(prefix="/v1", tags=["forecasts"])
 SessionDep = Annotated[Session, Depends(get_session)]
 MAX_QUANTILES = 20
-#: Forecasts are CPU-bound, so threads gain nothing from overlapping. On SQLite they lose a lot:
-#: it hands over the interpreter lock on every row, and eight overlapping forecasts took about
-#: six times longer than eight in a row.
-_ONE_AT_A_TIME = Lock()
 
 
 def parse_quantiles(
@@ -60,12 +62,18 @@ def get_task_forecast(
     quantiles: Annotated[list[float], Depends(parse_quantiles)],
     now: Annotated[datetime, Depends(get_now)],
 ) -> TaskForecastOut:
-    """Remaining time from this workspace's own comparable history. Stores a snapshot."""
+    """Remaining time from this workspace's own comparable history. Stores a snapshot.
+
+    A task that has not started, or is waiting, gets a start and finish time when its workflow
+    graph determines them; ``waiting_for`` names the unfinished tasks it depends on.
+    """
     task = session.get(Task, (principal.workspace_id, task_id))
     if task is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"task {task_id!r} not found")
-    with _ONE_AT_A_TIME:
-        result = forecast_task(session, task, quantiles, now, settings)
+    with ONE_AT_A_TIME:
+        histories = Histories(session, principal.workspace_id, now, settings)
+        schedule = schedule_task(session, task, quantiles, now, histories)
+        result = forecast_task(session, task, quantiles, now, histories, schedule)
     return TaskForecastOut.model_validate(result)
 
 
