@@ -29,6 +29,11 @@ ETA_AUTH_MODE=local make migrate serve
 With `ETA_AUTH_MODE=api_key` (the default) create a key with `eta-api create-workspace <id>` and
 `eta-api create-key <id>`, and give it to clients as `ETA_API_KEY`.
 
+<!-- check-after-merge -->
+Keys have scopes: give a client that only reports `ingest`, one that also asks for forecasts `read` as well, and keep
+`admin` to yourself. `eta-api keys create|list|revoke` manages them, optionally with an expiry.
+<!-- end check-after-merge -->
+
 ## 2. Install into your own project
 
 Python 3.12 or later. Take only what you use; `<repo>` is the checkout.
