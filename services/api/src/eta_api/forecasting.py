@@ -29,6 +29,7 @@ from fastapi.encoders import jsonable_encoder as jsonable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from eta_api.changes import current_seq
 from eta_api.config import Settings
 from eta_api.models import Prediction, Run, Task, WorkflowForecast
 
@@ -191,6 +192,9 @@ class Histories:
     ) -> None:
         self._session, self._workspace_id = session, workspace_id
         self._now, self.settings = now, settings
+        #: The workspace's change number before anything was read. Create this object first: then
+        #: everything read afterwards includes every change up to this number.
+        self.state_seq = current_seq(session, workspace_id)
         self._loaded: dict[str | None, History] = {None: History([])}
         #: How earlier forecasts held up, per kind of forecast (see ``_confidence``).
         self.p80_scores: dict[tuple[str | None, str | None, bool], dict[str, Any] | None] = {}
@@ -316,13 +320,11 @@ def forecast_task(
     now: datetime,
     histories: Histories,
     schedule: Schedule | None = None,
-    state_seq: int | None = None,
 ) -> dict[str, Any]:
     """Forecast one task and add the snapshot to the session; the caller commits. Returns the
     response fields.
 
-    ``schedule`` supplies start and finish times of a task that is not running. ``state_seq`` is
-    the change number of the state that was read.
+    ``schedule`` supplies start and finish times of a task that is not running.
     """
     timing = timing_at(task, now)
     names = [quantile_name(q) for q in quantiles]
@@ -425,7 +427,7 @@ def forecast_task(
         history_scope=HISTORY_SCOPE,
         method=f.method,
         predictor_version=f.predictor_version,
-        state_seq=state_seq,
+        state_seq=histories.state_seq,
     )
     session.add(snapshot)
     return out | {

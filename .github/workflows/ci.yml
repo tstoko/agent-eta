@@ -86,6 +86,22 @@ jobs:
       - name: Extension in Chromium on synthetic pages, sync against a real API
         run: make extension-test
 
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --all-packages --frozen
+      - run: npm ci
+      - run: npx playwright install --with-deps --no-shell chromium
+      - name: Built dashboard in Chromium against a real API
+        run: make dashboard-test
+
   compose:
     runs-on: ubuntu-latest
     steps:
@@ -96,3 +112,7 @@ jobs:
         run: |
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/readyz && exit 0; sleep 2; done
           docker compose -f infra/docker-compose.yml logs; exit 1
+      - name: The image serves the dashboard
+        run: |
+          curl -sf http://127.0.0.1:8000/dashboard/ | tee /tmp/page.html
+          curl -sf -o /dev/null "http://127.0.0.1:8000$(grep -o '/dashboard/assets/[^"]*\.js' /tmp/page.html)"

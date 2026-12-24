@@ -322,6 +322,9 @@ class ChangeFeed:
             raise StreamRefusedError("the server is shutting down")
         if len(self._subscriptions) >= self.settings.stream_max_connections:
             raise StreamRefusedError("too many open streams")
+        here = sum(s.scope.workspace_id == scope.workspace_id for s in self._subscriptions)
+        if here >= self.settings.stream_max_per_workspace:
+            raise StreamRefusedError("too many open streams of this workspace")
         subscription = Subscription(self, scope, key_id)
         # Registered before reading, so that nothing can fall between the two.
         self._subscriptions.add(subscription)

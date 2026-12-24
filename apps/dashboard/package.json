@@ -10,7 +10,8 @@
     "types": "node scripts/apiTypes.mjs",
     "test": "vitest run",
     "test:browser": "playwright test --project=dashboard",
-    "screenshots": "playwright test --project=screenshots"
+    "screenshots": "playwright test --project=screenshots",
+    "measure": "playwright test --project=measure"
   },
   "dependencies": {
     "react": "^19.3.1",

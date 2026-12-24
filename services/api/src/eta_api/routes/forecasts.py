@@ -25,10 +25,9 @@ from eta_api.forecasting import (
     calibration,
     forecast_task,
 )
-from eta_api.graphs import load_graph
 from eta_api.listing import refresh_task_forecasts, run_forecast_history, task_forecast_history
 from eta_api.models import Run, Task
-from eta_api.workflows import schedule_task, state_seq
+from eta_api.workflows import schedule_task
 
 router = APIRouter(prefix="/v1", tags=["forecasts"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -84,15 +83,12 @@ def get_task_forecast(
     graph determines them; ``waiting_for`` names the unfinished tasks it depends on.
     """
     with ONE_AT_A_TIME:  # read the state only once it is this request's turn
+        histories = Histories(session, principal.workspace_id, now, settings)
         task = session.get(Task, (principal.workspace_id, task_id))
         if task is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, f"task {task_id!r} not found")
-        histories = Histories(session, principal.workspace_id, now, settings)
-        run = session.get(Run, (task.workspace_id, task.run_id), populate_existing=True)
-        assert run is not None
-        seq = state_seq(run, load_graph(session, task.workspace_id, run.workflow_id))
         schedule = schedule_task(session, task, quantiles, now, histories)
-        result = forecast_task(session, task, quantiles, now, histories, schedule, seq)
+        result = forecast_task(session, task, quantiles, now, histories, schedule)
         session.commit()
     return TaskForecastOut.model_validate(result)
 

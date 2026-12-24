@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     stream_key_check_seconds: Annotated[float, Field(ge=0.05, le=300)] = 5.0
     #: Open streams per process; more are refused with 503.
     stream_max_connections: Annotated[int, Field(ge=1)] = 500
+    #: The same per workspace, so that one cannot take all of them.
+    stream_max_per_workspace: Annotated[int, Field(ge=1)] = 200
     #: Built dashboard to serve under /dashboard/. Default: the one built in this repository.
     dashboard_dir: Path | None = None
     log_level: str = "INFO"

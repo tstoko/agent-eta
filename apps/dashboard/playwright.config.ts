@@ -15,7 +15,8 @@ export default defineConfig({
   use: { channel: "chromium", viewport: { width: 1280, height: 900 }, timezoneId: "Europe/Berlin" },
   projects: [
     { name: "dashboard", testMatch: "dashboard.spec.ts" },
-    /** Not a test: renews the pictures in the documentation. */
+    /** Not tests: the pictures in the documentation, and the delay until an event is shown. */
     { name: "screenshots", testMatch: "screenshots.spec.ts" },
+    { name: "measure", testMatch: "measure.spec.ts" },
   ],
 });

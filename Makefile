@@ -1,5 +1,5 @@
 .PHONY: setup lint typecheck test check web-setup web-check extension extension-test dashboard dashboard-test migrate serve demo forecast-demo sdk-quickstart openapi up down \
-	five-agents five-agents-simulated workflow-load-smoke \
+	five-agents five-agents-simulated workflow-load-smoke stream-load \
 	data-sources data-fixtures data-import-fixtures attribution
 
 # Workspace sources on PYTHONPATH: makes every command independent of editable-install .pth
@@ -45,6 +45,8 @@ five-agents:  ## needs a running API; pass ARGS="--url ... [--api-key ...]"
 	$(RUN) python examples/demo_five_agents/live.py $(ARGS)
 workflow-load-smoke:  ## needs a running API on a scratch database
 	$(RUN) python examples/demo_five_agents/load_smoke.py $(ARGS)
+stream-load:  ## cost of 50 idle live streams; starts servers of its own
+	$(RUN) python services/api/scripts/stream_load.py $(ARGS)
 openapi:
 	$(RUN) eta-api openapi > docs/openapi.json
 up:

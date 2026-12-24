@@ -207,7 +207,13 @@ export class Live {
       } catch (error) {
         if (signal.aborted || error instanceof Stopped) return;
         if (error instanceof ApiError) {
-          if (error.problem === "unauthorized" || error.problem === "not_found") return;
+          if (error.problem === "unauthorized") return;
+          if (error.problem === "not_found" && scope !== "") {
+            // It may still be reported: follow everything until the page is left.
+            scope = "";
+            this.#seq = null;
+            continue;
+          }
         }
       }
       if (signal.aborted) return;

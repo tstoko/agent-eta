@@ -51,7 +51,7 @@ export function TaskPage({ id }: { id: string }): ReactNode {
     api.get(`/v1/tasks/${segment(id)}`, { include_events: false }, signal),
   );
   // A waiting task depends on others of its run.
-  useFollow(task.data === undefined ? null : { run_id: task.data.run_id });
+  useFollow(task.data ? { run_id: task.data.run_id } : task.error ? {} : null);
   return (
     <>
       <p className="crumbs">

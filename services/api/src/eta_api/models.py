@@ -237,7 +237,7 @@ class Prediction(Base):
     history_scope: Mapped[str] = mapped_column(String(32))
     method: Mapped[str] = mapped_column(String(64))
     predictor_version: Mapped[str] = mapped_column(String(32))
-    #: Change number of the run (and its workflow) this was computed from.
+    #: The workspace's change number when this was computed.
     state_seq: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
@@ -311,7 +311,7 @@ class WorkflowForecast(Base):
     result: Mapped[dict[str, Any]] = mapped_column(JSONType)
     simulator_version: Mapped[str] = mapped_column(String(32))
     predictor_version: Mapped[str] = mapped_column(String(32))
-    #: Change number of the run and its workflow this was computed from.
+    #: The workspace's change number when this was computed.
     state_seq: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 

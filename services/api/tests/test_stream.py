@@ -199,13 +199,17 @@ def test_idle_streams_hold_nothing_and_leave_nothing_behind(
     """More streams than worker threads (40) and pooled connections (15)."""
     h = workspace("wk")
     n = 60
-    with serve(db, stream_heartbeat_seconds=30, stream_max_connections=n) as server:
+    with serve(db, stream_heartbeat_seconds=30, stream_max_per_workspace=n) as server:
         limits = httpx.Limits(max_connections=n + 5)
         with httpx.Client(headers=h, limits=limits, timeout=20) as client:
             request = client.build_request("GET", f"{server.url}/v1/stream")
             open_streams = [client.send(request, stream=True) for _ in range(n)]
             assert {r.status_code for r in open_streams} == {200}
             assert client.get(f"{server.url}/v1/stream").status_code == 503
+            # Another workspace still gets its share.
+            other = workspace("wk_other")
+            with stream(server, other) as messages:
+                assert next(messages)[0] == "ready"
             begun = time.monotonic()
             for i in range(20):
                 server.post(h, ev("task_started", f"t{i}"))

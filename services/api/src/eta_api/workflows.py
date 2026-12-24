@@ -35,6 +35,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from eta_api.api_models import WorkflowForecastOut
+from eta_api.changes import current_seq
 from eta_api.forecasting import (
     FALLBACK_NOTES,
     STORED_QUANTILES,
@@ -575,14 +576,16 @@ def latest_forecast(session: Session, run: Run) -> WorkflowForecast | None:
     ).first()
 
 
-def state_seq(run: Run, graph: Graph | None) -> int:
-    """The change number up to which this state is known, if both were read before the tasks."""
-    return max(run.change_seq, graph.change_seq if graph else 0)
-
-
 def is_current(seq: int | None, run: Run, graph: Graph | None) -> bool:
     """Whether nothing was reported about the run or its graph since number ``seq``."""
-    return seq is not None and state_seq(run, graph) <= seq
+    return seq is not None and max(run.change_seq, graph.change_seq if graph else 0) <= seq
+
+
+def still_refused(median: float | None, seq: int | None, workspace_seq: int) -> bool:
+    """A refusal can only turn into an estimate through something new, usually a finished
+    task. Until anything at all was reported in the workspace, it stays valid at any age. So an
+    abandoned task does not collect a refusal a minute for as long as somebody shows it."""
+    return median is None and seq is not None and workspace_seq <= seq
 
 
 def is_recent(at: datetime, now: datetime, max_age_seconds: float) -> bool:
@@ -606,7 +609,14 @@ def reusable_forecast(
     if (
         stored is None
         or not is_current(stored.state_seq, run, graph)
-        or not is_recent(stored.generated_at, now, max_age_seconds)
+        or not (
+            is_recent(stored.generated_at, now, max_age_seconds)
+            or still_refused(
+                stored.remaining_seconds.get("p50"),
+                stored.state_seq,
+                current_seq(session, run.workspace_id),
+            )
+        )
         or (stored.simulator_version, stored.predictor_version)
         != (SIMULATOR_VERSION, PREDICTOR_VERSION)
         or not {quantile_name(q) for q in quantiles} <= stored.result["remaining_seconds"].keys()
@@ -761,7 +771,7 @@ def _forecast_workflow(
             result=result.model_dump(mode="json"),
             simulator_version=SIMULATOR_VERSION,
             predictor_version=PREDICTOR_VERSION,
-            state_seq=state_seq(run, graph),
+            state_seq=histories.state_seq,
         )
     )
     session.commit()

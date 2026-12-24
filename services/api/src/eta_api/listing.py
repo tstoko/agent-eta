@@ -34,6 +34,7 @@ from eta_api.api_models import (
     TaskForecastHistory,
     WorkflowListItem,
 )
+from eta_api.changes import current_seq
 from eta_api.config import Settings
 from eta_api.forecasting import (
     ONE_AT_A_TIME,
@@ -50,7 +51,7 @@ from eta_api.workflows import (
     is_current,
     is_recent,
     schedule_task,
-    state_seq,
+    still_refused,
     unfinished_upstream,
 )
 
@@ -257,6 +258,13 @@ _RESULT_TASKS: Final = (
 def latest_task_forecasts(
     session: Session, workspace_id: str, tasks: Sequence[Task], runs: RunsOf
 ) -> dict[str, CurrentTaskForecast]:
+    found = _latest_with_seq(session, workspace_id, tasks, runs)
+    return {task_id: forecast for task_id, (forecast, _) in found.items()}
+
+
+def _latest_with_seq(
+    session: Session, workspace_id: str, tasks: Sequence[Task], runs: RunsOf
+) -> dict[str, tuple[CurrentTaskForecast, int | None]]:
     """The newest stored forecast of each open task, made for itself or for its whole run."""
     wanted = {t.task_id: t for t in tasks if _can_be_forecast(t)}
     if not wanted:
@@ -296,8 +304,11 @@ def latest_task_forecasts(
         if (entry := _entry_of(row.tasks, task)) is not None:
             found[task.task_id] = (row.generated_at, row.state_seq, _from_workflow(row, entry))
     return {
-        task_id: CurrentTaskForecast.model_validate(
-            fields | {"up_to_date": runs.knows(wanted[task_id], seq)}
+        task_id: (
+            CurrentTaskForecast.model_validate(
+                fields | {"up_to_date": runs.knows(wanted[task_id], seq)}
+            ),
+            seq,
         )
         for task_id, (_, seq, fields) in found.items()
     }
@@ -321,7 +332,10 @@ def refresh_task_forecasts(
     run, which serves all others of the run as well.
     """
 
-    def load() -> tuple[list[Task], RunsOf, dict[str, CurrentTaskForecast], list[Task]]:
+    Loaded = tuple[list[Task], RunsOf, dict[str, CurrentTaskForecast], list[Task]]
+
+    def load() -> Loaded:
+        workspace_seq = current_seq(session, workspace_id)
         tasks = list(
             session.scalars(
                 select(Task)
@@ -331,15 +345,18 @@ def refresh_task_forecasts(
             )
         )
         runs = RunsOf(session, workspace_id, tasks)
-        stored = latest_task_forecasts(session, workspace_id, tasks, runs)
+        stored = _latest_with_seq(session, workspace_id, tasks, runs)
 
-        def recent(task: Task) -> bool:
-            f = stored.get(task.task_id)
+        def usable(task: Task) -> bool:
+            f, seq = stored.get(task.task_id, (None, None))
             if f is None or not f.up_to_date:
                 return False
-            return is_recent(f.as_of, now, max_age_seconds)
+            return is_recent(f.as_of, now, max_age_seconds) or still_refused(
+                f.remaining_seconds.get("p50"), seq, workspace_seq
+            )
 
-        return tasks, runs, stored, [t for t in tasks if _can_be_forecast(t) and not recent(t)]
+        missing = [t for t in tasks if _can_be_forecast(t) and not usable(t)]
+        return tasks, runs, {i: f for i, (f, _) in stored.items()}, missing
 
     _, _, stored, missing = load()
     # Nothing is held while waiting for the turn: the pool has few connections.
@@ -348,25 +365,29 @@ def refresh_task_forecasts(
         return stored, 0
     computed = 0
     with ONE_AT_A_TIME:
+        histories = Histories(session, workspace_id, now, settings)
         tasks, runs, stored, missing = load()
         if not missing:
             return stored, 0
-        histories = Histories(session, workspace_id, now, settings)
         whole_runs: set[str] = set()
         for task in missing:
             run = runs.runs[task.run_id]
-            graph = runs.graph(run)
             if task.status != "running" and run.workflow_id is not None:
                 if run.run_id not in whole_runs and run.status not in _TERMINAL:
                     whole_runs.add(run.run_id)
                     result = forecast_workflow(
-                        session, run.workflow_id, run, graph, STORED_QUANTILES, now, histories
+                        session,
+                        run.workflow_id,
+                        run,
+                        runs.graph(run),
+                        STORED_QUANTILES,
+                        now,
+                        histories,
                     )
                     computed += result.forecast_id is not None
                 continue
             schedule = schedule_task(session, task, STORED_QUANTILES, now, histories)
-            seq = task.change_seq if task.status == "running" else state_seq(run, graph)
-            forecast_task(session, task, STORED_QUANTILES, now, histories, schedule, seq)
+            forecast_task(session, task, STORED_QUANTILES, now, histories, schedule)
             computed += 1
         session.commit()
         return latest_task_forecasts(session, workspace_id, tasks, runs), computed

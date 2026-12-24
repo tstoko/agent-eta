@@ -241,8 +241,8 @@ def get_workflow_forecast(
         session.rollback()
         session.expunge_all()
     with ONE_AT_A_TIME:  # read the state only once it is this request's turn
+        histories = Histories(session, principal.workspace_id, now, settings)
         graph, run = _locate(session, principal.workspace_id, workflow_id, run_id)
         if (stored := reusable(graph, run)) is not None:
             return stored
-        histories = Histories(session, principal.workspace_id, now, settings)
         return forecast_workflow(session, workflow_id, run, graph, quantiles, now, histories)

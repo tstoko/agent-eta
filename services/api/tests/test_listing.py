@@ -10,8 +10,9 @@ from typing import Any
 from conftest import T0, ev, make_client
 from eta_api.db import Database
 from eta_api.deps import get_now
+from eta_api.forecasting import _observation
 from eta_api.main import create_app
-from eta_api.models import Prediction, WorkflowForecast
+from eta_api.models import Prediction, Task, WorkflowForecast
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -93,6 +94,20 @@ def test_watching_shares_snapshots_and_reading_makes_none(
     assert spread == [run["items"][0], run["items"][2]]
 
 
+def test_a_refusal_is_not_stored_again_until_something_happens(
+    db: Database, client: TestClient, workspace: MakeWs
+) -> None:
+    v = View(db, client, workspace("wk"))
+    v.post(ev("task_started", "odd", "odd", DAY, task_type="tool_call"))
+    body = {"task_ids": ["odd"]}
+    first = v.call("POST", "/v1/tasks/forecasts", json=body)
+    assert first["computed"] == 1 and first["forecasts"]["odd"]["reason"] == "insufficient_history"
+    v.at += 3000
+    assert v.call("POST", "/v1/tasks/forecasts", json=body)["computed"] == 0
+    v.post(ev("task_started", "elsewhere", "elsewhere", v.at, **KIND))
+    assert v.call("POST", "/v1/tasks/forecasts", json=body)["computed"] == 1
+
+
 def test_nothing_of_another_workspace_is_listed(
     db: Database, client: TestClient, workspace: MakeWs
 ) -> None:
@@ -147,3 +162,50 @@ def test_local_mode_refuses_foreign_host_names(db: Database) -> None:
     with make_client(db, auth_mode="local") as c:
         assert c.get("/v1/session").json()["workspace_id"] == "wk_local"
         assert c.get("/v1/session", headers={"Host": "evil.example"}).status_code == 403
+
+
+def test_an_unverified_end_is_evidence_of_a_minimum_and_nothing_else(
+    db: Database, client: TestClient, workspace: MakeWs
+) -> None:
+    """In history such a task lasted *at least* until it was last seen: it is not left out, not
+    counted as completed or failed, and does not keep growing. It is never scored."""
+    v = View(db, client, workspace("wk"))
+    lost = {"status": "unknown", "attributes": {"end_reason": "observation_gap"}}
+    for i in range(3):
+        where = {"task_id": f"lost{i}", "run_id": f"lost{i}", **KIND}
+        v.post(
+            ev("task_started", at=DAY, **where),
+            ev("task_progress", at=DAY + 60, **where, **lost),
+        )
+    v.post(ev("task_started", "live", "live", DAY + 3000, **KIND))
+
+    def cohort(at: float) -> dict[str, Any]:
+        v.at = at
+        forecast = v.call("GET", "/v1/tasks/live/forecast")
+        return next(x for x in forecast["cohort"]["levels"] if x["level"] == "task_category")
+
+    # Twelve completed; open: the three lost ones and "a", which is really still running.
+    first = cohort(DAY + 3000)
+    assert (first["n_completed"], first["n_stopped"], first["n_unfinished"]) == (12, 0, 4)
+    assert first["n_unfinished"] == cohort(DAY + 50_000)["n_unfinished"]
+
+    def observed(at: float) -> tuple[str, float]:
+        """What the predictor is given about a lost task at that time."""
+        with db.sessionmaker() as s:
+            task = s.get(Task, ("wk", "lost0"))
+            assert task is not None
+            o = _observation(task, T0 + timedelta(seconds=at), stale_after=DAY)
+            assert o is not None
+            return o.outcome, o.duration_seconds
+
+    assert observed(DAY + 61) == observed(DAY + 3000) == observed(10 * DAY) == ("open", 60)
+
+    # A forecast made before sight of the task was lost is never compared with an outcome.
+    v.post(ev("task_progress", "live", "live", DAY + 3090, **KIND, **lost))
+    report = v.call("GET", "/v1/metrics/calibration")["target_types"]["agent_run"]
+    assert (report["n_scored"], report["excluded"]["still_open"]) == (0, 1)
+
+    # Seen again and finished: an ordinary duration, with the gap as part of it.
+    v.post(ev("task_completed", "live", "live", DAY + 3100, **KIND))
+    seen = v.call("GET", "/v1/tasks/live")
+    assert (seen["status"], seen["end_reason"], seen["active_seconds"]) == ("completed", None, 100)
