@@ -149,5 +149,27 @@ and 100 separate reporters into one run, lost no events.
 - Sync reaches this computer, or servers named at build time.
 - Local history has no retention limit yet; that comes with M6. It can be exported and deleted.
 
-## Next: M5 — Dashboard and developer experience
-M5 builds on the workflow endpoints: `changes` and `affected_tasks` are meant for its live updates.
+## M5 — Dashboard and developer experience · dashboard and live API done
+SDK integrations and the developer guide are a separate part of M5. Use, design and measurements: [`dashboard.md`](dashboard.md), ADR 0007.
+
+| point | evidence |
+|---|---|
+| Five-agent demo, injected failure, revised workflow forecast, end | `apps/dashboard/tests/e2e/dashboard.spec.ts`, built dashboard against a real server |
+| Browser-observed responses and their timing, an end that was not seen | same file, with events passed through the extension's own filter |
+| Server restart, no stream possible, wrong and revoked key | same file |
+| Streams: tenants, scopes, two server processes, resuming, bursts, 60 idle streams | `services/api/tests/test_stream.py` |
+| Lists, shared snapshots, reads that store nothing, unverified endings as censored history | `services/api/tests/test_listing.py` |
+| Graph of 5 to 50 steps without overlaps; wording of ranges, reasons and states | `apps/dashboard/tests/lib.test.ts` |
+| Every page at 380 px, keyboard, focus and title | `dashboard.spec.ts` |
+
+**Not verified**
+- The Docker image and Compose (no Docker on the development machine). CI builds them and asks for the dashboard.
+- Browsers other than Chromium, a real screen reader, and a reverse proxy in front of the stream.
+- Browser responses come from the extension's event code, not from a live chat site.
+
+**Limitations**
+- Forecasts are stored only while somebody looks or asks, so calibration covers those moments only.
+- An earlier attempt of a retried step is not drawn, because its times are not kept.
+- Snapshots have no retention limit, and keys can be revoked only in the database, until M6.
+
+## Next: M6 — Privacy, security, packaging and beta

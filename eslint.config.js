@@ -9,7 +9,7 @@ export default tseslint.config(
   ...tseslint.configs.strict,
   {
     // Checked by the TypeScript compiler, which knows the globals of Node and browsers.
-    files: ["apps/extension/**/*.{js,mjs}"],
+    files: ["apps/*/**/*.{js,mjs}"],
     rules: { "no-undef": "off" },
   },
 );

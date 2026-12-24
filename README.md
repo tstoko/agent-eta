@@ -1,6 +1,6 @@
 # Universal AI ETA — build handoff
 
-**Status:** M0 to M4 are implemented, with one open check: the browser extension has not been tried on the live sites. Backend and SDK: canonical events and run/task history; rights-gated, metadata-only public trace imports; task forecasts from a workspace's own history, with stored snapshots and calibration; and forecasts of multi-agent workflows with dependencies and limited resource pools. The [browser extension](docs/extension.md) for ChatGPT and Claude times responses and estimates the remaining time on the device; its adapters are **not verified on the live sites**. No dashboard yet. See [`docs/STATUS.md`](docs/STATUS.md).
+**Status:** M0 to M4 and the dashboard of M5 are implemented, with one open check: the browser extension has not been tried on the live sites. Backend and SDK: canonical events and run/task history; rights-gated, metadata-only public trace imports; task forecasts from a workspace's own history, with stored snapshots and calibration; and forecasts of multi-agent workflows with dependencies and limited resource pools. The [browser extension](docs/extension.md) for ChatGPT and Claude times responses and estimates the remaining time on the device; its adapters are **not verified on the live sites**. A [web dashboard](docs/dashboard.md) shows tasks, workflows, why forecasts change and how good they were, live. See [`docs/STATUS.md`](docs/STATUS.md).
 
 **What to give a coding agent:** Open this folder as the project requirements and instruct it to read `AGENTS.md` first. Then implement `MILESTONES.md` in order while treating `PRODUCT_SPEC.md`, `TECHNICAL_SPEC.md`, and `DATA_INGESTION.md` as the source of truth.
 
@@ -185,10 +185,22 @@ make extension-test    # in Chromium, on synthetic pages; first: npx playwright 
 
 Load `apps/extension/dist` under `chrome://extensions` → Developer mode → Load unpacked, then allow a site in the popup. It works without account or server; sending events to your own server is optional and off. What it stores, how to use and repair it: [`docs/extension.md`](docs/extension.md). Before relying on it, do the [smoke test on the live sites](docs/extension-smoke-test.md).
 
+### Dashboard (M5)
+
+```bash
+make web-setup
+make dashboard         # build it; `make serve` then shows it at http://127.0.0.1:8000/dashboard/
+make dashboard-test    # in Chromium against a real server; first: npx playwright install chromium --no-shell
+```
+
+Real stored data only, live. How to repeat the demonstration with a failing agent, how to read it, and the live API:
+[`docs/dashboard.md`](docs/dashboard.md). Upgrading: `eta-api migrate` applies migration `0005` and re-derives stored tasks once.
+
 ### Layout
 
 ```text
 apps/extension/         Chrome extension: site adapters, lifecycle detector, local history, panel, popup, opt-in sync
+apps/dashboard/         web dashboard (React), served by the API
 packages/local_predictor/  on-device predictor in TypeScript
 packages/schemas/       eta_schemas: canonical event schema v1 + historical record schema
 packages/data_sources/  eta_data_sources: rights catalogue + metadata-only parsers
@@ -200,7 +212,7 @@ packages/py_sdk/       universal_eta: instrumentation client (standard library o
 services/api/       eta_api: FastAPI app, SQLAlchemy models, Alembic migrations, lifecycle reducer, CLI
 examples/           sample_task_flow, forecast_demo, sdk_quickstart and demo_five_agents
 tests/fixtures/     event fixtures; predictor/ = shared golden forecast cases; sources/ = pinned metadata-only trace samples + ATTRIBUTION.md
-infra/              docker-compose.yml (PostgreSQL + API)
+infra/              docker-compose.yml (PostgreSQL + API with dashboard)
 docs/               status, ADRs, predictor and workflow algorithms, evaluations, generated OpenAPI
 ```
 
@@ -218,8 +230,16 @@ docs/               status, ADRs, predictor and workflow algorithms, evaluations
 | PUT | `/v1/workflows/{id}/graph` | Complete graph; `If-Match` revision; 409 on a cycle or stale revision |
 | GET | `/v1/workflows/{id}/graph` | Declared graph; revision as `ETag` |
 | GET | `/v1/workflows/{id}` | `run_id`; graph, task states of one run, its last stored forecast |
-| GET | `/v1/workflows/{id}/forecast` | `quantiles`, `run_id`; computes a forecast and stores an immutable snapshot |
+| GET | `/v1/workflows/{id}/forecast` | `quantiles`, `run_id`; computes a forecast and stores an immutable snapshot; `max_age_seconds` accepts a recent one |
+| GET | `/v1/stream` | Server-sent changes; `workflow_id`, `run_id` or `task_id`; resumes with `Last-Event-ID` |
+| GET | `/v1/changes` | `since`; the same as a plain request, for polling |
+| GET | `/v1/tasks`, `/v1/task-filters` | Tasks of all runs with filters, current blockers and last stored forecast |
+| POST | `/v1/tasks/forecasts` | Current forecasts of up to 100 tasks; reuses recent snapshots |
+| GET | `/v1/tasks/{id}/forecasts`, `/v1/runs/{id}/forecasts` | Stored forecasts over time and the actual finish |
+| GET | `/v1/tasks/{id}/events` | Paginated; `order=desc` for newest first |
+| GET | `/v1/workflows` | Workflows with latest run and its last stored forecast |
+| GET | `/v1/session` | Workspace of the caller's key |
 | GET | `/v1/metrics/calibration` | `target_type`, `source_type`, `selection=first\|last\|all` |
 | GET | `/healthz`, `/readyz` | Liveness / DB readiness |
 
-Stream, export and delete endpoints in `TECHNICAL_SPEC.md` §8 are **not implemented yet**.
+Export and delete endpoints in `TECHNICAL_SPEC.md` §8 are **not implemented yet**.

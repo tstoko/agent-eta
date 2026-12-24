@@ -263,6 +263,22 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string",
+              "description": "Oldest first (the stable event order) or newest",
+              "default": "asc",
+              "title": "Order"
+            },
+            "description": "Oldest first (the stable event order) or newest"
           }
         ],
         "responses": {
@@ -289,6 +305,207 @@
         }
       }
     },
+    "/v1/tasks": {
+      "get": {
+        "tags": [
+          "reads"
+        ],
+        "summary": "List Tasks",
+        "description": "Tasks of all runs, latest activity first, with what each one is waiting for now and the\nlast stored forecast of the open ones. Computes nothing: ``POST /v1/tasks/forecasts`` does.",
+        "operationId": "list_tasks_v1_tasks_get",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "open",
+                    "running",
+                    "waiting",
+                    "completed",
+                    "unsuccessful",
+                    "unverified"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "open: not known to have ended. waiting: not running yet or not at the moment. unsuccessful: failed or cancelled. unverified: the source lost sight of it and its end is unknown; not part of open.",
+              "title": "State"
+            },
+            "description": "open: not known to have ended. waiting: not running yet or not at the moment. unsuccessful: failed or cancelled. unverified: the source lost sight of it and its end is unknown; not part of open."
+          },
+          {
+            "name": "source_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Type"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model Id"
+            }
+          },
+          {
+            "name": "task_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Type"
+            }
+          },
+          {
+            "name": "workflow_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/task-filters": {
+      "get": {
+        "tags": [
+          "reads"
+        ],
+        "summary": "Get Task Filters",
+        "description": "Values that a list of tasks can be filtered by.",
+        "operationId": "get_task_filters_v1_task_filters_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskFilterValues"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tasks/{task_id}": {
       "get": {
         "tags": [
@@ -305,6 +522,18 @@
               "type": "string",
               "title": "Task Id"
             }
+          },
+          {
+            "name": "include_events",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Without them, the history of a long task is not read",
+              "default": true,
+              "title": "Include Events"
+            },
+            "description": "Without them, the history of a long task is not read"
           }
         ],
         "responses": {
@@ -324,6 +553,109 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/{task_id}/events": {
+      "get": {
+        "tags": [
+          "reads"
+        ],
+        "summary": "Get Task Events",
+        "operationId": "get_task_events_v1_tasks__task_id__events_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string",
+              "description": "Oldest first (the stable event order) or newest",
+              "default": "asc",
+              "title": "Order"
+            },
+            "description": "Oldest first (the stable event order) or newest"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/session": {
+      "get": {
+        "tags": [
+          "reads"
+        ],
+        "summary": "Get Session Info",
+        "description": "Which workspace the caller's key belongs to. A client can check a key with this.",
+        "operationId": "get_session_info_v1_session_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
                 }
               }
             }
@@ -381,6 +713,219 @@
           },
           "404": {
             "description": "Task not found in this workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/forecasts": {
+      "post": {
+        "tags": [
+          "forecasts"
+        ],
+        "summary": "Refresh Forecasts",
+        "description": "The current forecasts of several open tasks, for a view that is kept up to date.\n\nA stored forecast is reused if it is at most ``max_age_seconds`` old and nothing was reported\nsince that could change it; otherwise a new one is computed and stored. Clients watching the\nsame tasks therefore share snapshots. Unknown tasks are left out.",
+        "operationId": "refresh_forecasts_v1_tasks_forecasts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskForecastRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskForecastBatch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/{task_id}/forecasts": {
+      "get": {
+        "tags": [
+          "forecasts"
+        ],
+        "summary": "Get Task Forecasts",
+        "description": "Forecasts stored for this task while it was open, made for itself or as part of its\nworkflow, and its actual finish. Computes and stores nothing.",
+        "operationId": "get_task_forecasts_v1_tasks__task_id__forecasts_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "spread",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Instead of a page, `limit` forecasts evenly spread over the whole time, including the first and the last",
+              "default": false,
+              "title": "Spread"
+            },
+            "description": "Instead of a page, `limit` forecasts evenly spread over the whole time, including the first and the last"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskForecastHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key"
+          },
+          "404": {
+            "description": "Task not found in this workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/runs/{run_id}/forecasts": {
+      "get": {
+        "tags": [
+          "forecasts"
+        ],
+        "summary": "Get Run Forecasts",
+        "description": "Workflow forecasts stored for this run, why each differs from the one before, and the\nrun's actual finish. Computes and stores nothing.",
+        "operationId": "get_run_forecasts_v1_runs__run_id__forecasts_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "spread",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Instead of a page, `limit` forecasts evenly spread over the whole time, including the first and the last",
+              "default": false,
+              "title": "Spread"
+            },
+            "description": "Instead of a page, `limit` forecasts evenly spread over the whole time, including the first and the last"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunForecastHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key"
+          },
+          "404": {
+            "description": "Run not found in this workspace"
           },
           "422": {
             "description": "Validation Error",
@@ -477,6 +1022,64 @@
       }
     },
     "/v1/workflows": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Get Workflows",
+        "description": "Declared workflows and those only seen in events, most recently active first, with their\nlatest run and its last stored forecast. Computes nothing.",
+        "operationId": "get_workflows_v1_workflows_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "workflows"
@@ -485,14 +1088,14 @@
         "description": "Create a workflow without a graph. Optional: PUT on its graph creates it as well.",
         "operationId": "post_workflow_v1_workflows_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/WorkflowCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -716,7 +1319,7 @@
           "workflows"
         ],
         "summary": "Get Workflow Forecast",
-        "description": "Forecast the rest of one run: start and finish of every task, completion, bottlenecks,\nand why the forecast changed. Always computed from the current state; stores a snapshot.",
+        "description": "Forecast the rest of one run: start and finish of every task, completion, bottlenecks,\nand why the forecast changed. Computed from the current state and stored as a snapshot.\n\nA view that is kept up to date should pass ``max_age_seconds``: clients watching the same run\nthen share one snapshot per change instead of storing one each.",
         "operationId": "get_workflow_forecast_v1_workflows__workflow_id__forecast_get",
         "parameters": [
           {
@@ -746,6 +1349,26 @@
               "title": "Run Id"
             },
             "description": "Run to look at; default: the run that started last"
+          },
+          {
+            "name": "max_age_seconds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 3600,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Accept the last stored forecast if it is at most this old and nothing was reported since. Without it a new one is always computed.",
+              "title": "Max Age Seconds"
+            },
+            "description": "Accept the last stored forecast if it is at most this old and nothing was reported since. Without it a new one is always computed."
           },
           {
             "name": "quantiles",
@@ -792,10 +1415,274 @@
           }
         }
       }
+    },
+    "/v1/stream": {
+      "get": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Get Stream",
+        "description": "Follow changes in the workspace, one workflow, one run or one task.\n\nA message says what changed and its present state, not every step in between: what happens\nwithin a short interval is combined. Load what you show after `ready`, and again when a\n`change` names it. With `Last-Event-ID`, `ready` has `resumed: true` and everything that\nchanged in the meantime follows in one message.",
+        "operationId": "get_stream_v1_stream_get",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this workflow: its runs and graph",
+              "title": "Workflow Id"
+            },
+            "description": "Only this workflow: its runs and graph"
+          },
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this run and its tasks",
+              "title": "Run Id"
+            },
+            "description": "Only this run and its tasks"
+          },
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this task, not what it depends on",
+              "title": "Task Id"
+            },
+            "description": "Only this task, not what it depends on"
+          },
+          {
+            "name": "last-event-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Resume after this message; its `id`",
+              "title": "Last-Event-Id"
+            },
+            "description": "Resume after this message; its `id`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent events: `ready` first, then `change` (data: the schema of `GET /v1/changes`), `heartbeat`, and `closing` with a reason",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key"
+          },
+          "404": {
+            "description": "No such workflow, run or task in this workspace"
+          },
+          "503": {
+            "description": "Too many open streams, or the server is shutting down"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/changes": {
+      "get": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Get Changes",
+        "description": "What changed since a number: the fallback for clients that cannot keep a stream open.\n\nIf `seq` comes back lower than `since`, or `truncated` is true, load everything again.",
+        "operationId": "get_changes_v1_changes_get",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`seq` of the previous answer. Without it only `seq` is returned",
+              "title": "Since"
+            },
+            "description": "`seq` of the previous answer. Without it only `seq` is returned"
+          },
+          {
+            "name": "workflow_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this workflow: its runs and graph",
+              "title": "Workflow Id"
+            },
+            "description": "Only this workflow: its runs and graph"
+          },
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this run and its tasks",
+              "title": "Run Id"
+            },
+            "description": "Only this run and its tasks"
+          },
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this task, not what it depends on",
+              "title": "Task Id"
+            },
+            "description": "Only this task, not what it depends on"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key"
+          },
+          "404": {
+            "description": "No such workflow, run or task in this workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "BlockerOut": {
+        "properties": {
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "task_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Key"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "BlockerOut",
+        "description": "An unfinished task that another one depends on, as of now."
+      },
       "BottleneckOut": {
         "properties": {
           "task_id": {
@@ -907,6 +1794,148 @@
           "target_types"
         ],
         "title": "CalibrationOut"
+      },
+      "ChangedRun": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "workflow_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "event_count": {
+            "type": "integer",
+            "title": "Event Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "workflow_id",
+          "status",
+          "event_count"
+        ],
+        "title": "ChangedRun"
+      },
+      "ChangedTask": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "run_id",
+          "status",
+          "attempt",
+          "end_reason"
+        ],
+        "title": "ChangedTask"
+      },
+      "ChangedWorkflow": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "revision"
+        ],
+        "title": "ChangedWorkflow"
+      },
+      "ChangesOut": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedRun"
+            },
+            "type": "array",
+            "title": "Runs",
+            "default": []
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedTask"
+            },
+            "type": "array",
+            "title": "Tasks",
+            "default": []
+          },
+          "workflows": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedWorkflow"
+            },
+            "type": "array",
+            "title": "Workflows",
+            "default": []
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "as_of"
+        ],
+        "title": "ChangesOut",
+        "description": "What changed since a number, in its present state. Stored forecasts are not changes."
       },
       "CohortLevelOut": {
         "properties": {
@@ -1021,6 +2050,335 @@
         "type": "object",
         "title": "CriticalPathOut",
         "description": "The most frequent set of delaying tasks, in starting order."
+      },
+      "CurrentTaskForecast": {
+        "properties": {
+          "forecast_id": {
+            "type": "string",
+            "title": "Forecast Id"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "task",
+              "workflow"
+            ],
+            "title": "Basis"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "predicted_start_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Start At"
+          },
+          "predicted_finish_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Finish At"
+          },
+          "remaining_seconds": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Remaining Seconds"
+          },
+          "active_remaining_seconds": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Remaining Seconds"
+          },
+          "elapsed_active_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Active Seconds"
+          },
+          "waiting_for": {
+            "items": {
+              "$ref": "#/components/schemas/UpstreamOut"
+            },
+            "type": "array",
+            "title": "Waiting For",
+            "default": []
+          },
+          "limited_by": {
+            "items": {
+              "$ref": "#/components/schemas/LimitOut"
+            },
+            "type": "array",
+            "title": "Limited By",
+            "default": []
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "insufficient_history",
+                  "unknown",
+                  "blocked",
+                  "finished"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Detail"
+          },
+          "confidence_label": {
+            "type": "string",
+            "enum": [
+              "none",
+              "limited_history",
+              "medium"
+            ],
+            "title": "Confidence Label"
+          },
+          "confidence_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Reason"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assumptions",
+            "default": []
+          },
+          "effective_sample_size": {
+            "type": "number",
+            "title": "Effective Sample Size"
+          },
+          "cohort_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cohort Level"
+          },
+          "cohort": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CohortOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "predictor_version": {
+            "type": "string",
+            "title": "Predictor Version"
+          },
+          "up_to_date": {
+            "type": "boolean",
+            "title": "Up To Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "forecast_id",
+          "basis",
+          "as_of",
+          "attempt",
+          "status",
+          "predicted_start_at",
+          "predicted_finish_at",
+          "remaining_seconds",
+          "reason",
+          "reason_detail",
+          "confidence_label",
+          "effective_sample_size",
+          "cohort_level",
+          "method",
+          "predictor_version",
+          "up_to_date"
+        ],
+        "title": "CurrentTaskForecast"
+      },
+      "CurrentWorkflowForecast": {
+        "properties": {
+          "forecast_id": {
+            "type": "string",
+            "title": "Forecast Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "graph_revision": {
+            "type": "integer",
+            "title": "Graph Revision"
+          },
+          "remaining_seconds": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Remaining Seconds"
+          },
+          "predicted_finish_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Finish At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "insufficient_history",
+                  "unknown",
+                  "blocked",
+                  "finished"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Detail"
+          },
+          "up_to_date": {
+            "type": "boolean",
+            "title": "Up To Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "forecast_id",
+          "run_id",
+          "as_of",
+          "graph_revision",
+          "remaining_seconds",
+          "predicted_finish_at",
+          "reason",
+          "reason_detail",
+          "up_to_date"
+        ],
+        "title": "CurrentWorkflowForecast"
       },
       "DependencyOut": {
         "properties": {
@@ -1778,6 +3136,156 @@
         ],
         "title": "RunDetail"
       },
+      "RunForecast": {
+        "properties": {
+          "forecast_id": {
+            "type": "string",
+            "title": "Forecast Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "graph_revision": {
+            "type": "integer",
+            "title": "Graph Revision"
+          },
+          "remaining_seconds": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Remaining Seconds"
+          },
+          "predicted_finish_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Finish At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "insufficient_history",
+                  "unknown",
+                  "blocked",
+                  "finished"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Detail"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "p50_shift_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Shift Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "forecast_id",
+          "run_id",
+          "as_of",
+          "graph_revision",
+          "remaining_seconds",
+          "predicted_finish_at",
+          "reason",
+          "reason_detail",
+          "changes",
+          "p50_shift_seconds"
+        ],
+        "title": "RunForecast"
+      },
+      "RunForecastHistory": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunForecast"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "actual_finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "status",
+          "actual_finished_at"
+        ],
+        "title": "RunForecastHistory",
+        "description": "Stored forecasts of one run, oldest first, and what actually happened."
+      },
       "RunList": {
         "properties": {
           "items": {
@@ -1883,6 +3391,45 @@
         ],
         "title": "RunOut"
       },
+      "SessionOut": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace Id"
+          },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name"
+          },
+          "auth_mode": {
+            "type": "string",
+            "enum": [
+              "local",
+              "api_key"
+            ],
+            "title": "Auth Mode"
+          },
+          "server_version": {
+            "type": "string",
+            "title": "Server Version"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "workspace_name",
+          "auth_mode",
+          "server_version",
+          "as_of"
+        ],
+        "title": "SessionOut",
+        "description": "Who the caller is, according to the server."
+      },
       "SourceType": {
         "type": "string",
         "enum": [
@@ -1895,6 +3442,236 @@
           "benchmark_run"
         ],
         "title": "SourceType"
+      },
+      "StoredTaskForecast": {
+        "properties": {
+          "forecast_id": {
+            "type": "string",
+            "title": "Forecast Id"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "task",
+              "workflow"
+            ],
+            "title": "Basis"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "predicted_start_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Start At"
+          },
+          "predicted_finish_at": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Predicted Finish At"
+          },
+          "remaining_seconds": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Remaining Seconds"
+          },
+          "active_remaining_seconds": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Remaining Seconds"
+          },
+          "elapsed_active_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Active Seconds"
+          },
+          "waiting_for": {
+            "items": {
+              "$ref": "#/components/schemas/UpstreamOut"
+            },
+            "type": "array",
+            "title": "Waiting For",
+            "default": []
+          },
+          "limited_by": {
+            "items": {
+              "$ref": "#/components/schemas/LimitOut"
+            },
+            "type": "array",
+            "title": "Limited By",
+            "default": []
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "insufficient_history",
+                  "unknown",
+                  "blocked",
+                  "finished"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Detail"
+          },
+          "confidence_label": {
+            "type": "string",
+            "enum": [
+              "none",
+              "limited_history",
+              "medium"
+            ],
+            "title": "Confidence Label"
+          },
+          "confidence_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Reason"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assumptions",
+            "default": []
+          },
+          "effective_sample_size": {
+            "type": "number",
+            "title": "Effective Sample Size"
+          },
+          "cohort_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cohort Level"
+          },
+          "cohort": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CohortOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "predictor_version": {
+            "type": "string",
+            "title": "Predictor Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "forecast_id",
+          "basis",
+          "as_of",
+          "attempt",
+          "status",
+          "predicted_start_at",
+          "predicted_finish_at",
+          "remaining_seconds",
+          "reason",
+          "reason_detail",
+          "confidence_label",
+          "effective_sample_size",
+          "cohort_level",
+          "method",
+          "predictor_version"
+        ],
+        "title": "StoredTaskForecast",
+        "description": "A forecast of one task as it was stored, with all stored quantiles (p10, p20, p50, p80 and\np90; fewer in snapshots made before migration 0005)."
       },
       "TargetCalibration": {
         "properties": {
@@ -2159,6 +3936,74 @@
             "type": "integer",
             "title": "Event Count"
           },
+          "task_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Key"
+          },
+          "resource_pool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Pool"
+          },
+          "active_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Seconds"
+          },
+          "active_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Since"
+          },
+          "idle_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idle Since"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Reason"
+          },
           "upstream_task_ids": {
             "items": {
               "type": "string"
@@ -2205,11 +4050,130 @@
           "task_type",
           "task_category",
           "event_count",
+          "task_key",
+          "resource_pool",
+          "active_seconds",
+          "active_since",
+          "idle_since",
+          "end_reason",
           "upstream_task_ids",
           "anomalies",
           "events"
         ],
         "title": "TaskDetail"
+      },
+      "TaskFilterValues": {
+        "properties": {
+          "source_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Types"
+          },
+          "providers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "model_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Model Ids"
+          },
+          "task_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Task Types"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_types",
+          "providers",
+          "model_ids",
+          "task_types"
+        ],
+        "title": "TaskFilterValues",
+        "description": "Values that occur in this workspace, at most 200 of each."
+      },
+      "TaskForecastBatch": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "forecasts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CurrentTaskForecast"
+            },
+            "type": "object",
+            "title": "Forecasts"
+          },
+          "computed": {
+            "type": "integer",
+            "title": "Computed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "forecasts",
+          "computed"
+        ],
+        "title": "TaskForecastBatch"
+      },
+      "TaskForecastHistory": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StoredTaskForecast"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "actual_finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "status",
+          "attempt",
+          "actual_finished_at"
+        ],
+        "title": "TaskForecastHistory",
+        "description": "Stored forecasts of one task, oldest first, and what actually happened."
       },
       "TaskForecastOut": {
         "properties": {
@@ -2468,6 +4432,433 @@
         "title": "TaskForecastOut",
         "description": "``pNN`` is the NN-th percentile: under the stated assumptions NN% of comparable\nexecutions finish by then. Null quantiles are outside what history supports."
       },
+      "TaskForecastRequest": {
+        "properties": {
+          "task_ids": {
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:\\-]{0,127}$"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Task Ids"
+          },
+          "max_age_seconds": {
+            "type": "number",
+            "maximum": 3600.0,
+            "minimum": 0.0,
+            "title": "Max Age Seconds",
+            "default": 60.0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_ids"
+        ],
+        "title": "TaskForecastRequest"
+      },
+      "TaskList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "limit",
+          "offset",
+          "total",
+          "as_of"
+        ],
+        "title": "TaskList"
+      },
+      "TaskListItem": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "workflow_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
+          },
+          "parent_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Task Id"
+          },
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "queued_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queued At"
+          },
+          "first_started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Started At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "last_event_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event At"
+          },
+          "active_duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Duration Seconds"
+          },
+          "waiting_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Seconds"
+          },
+          "blocked_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Seconds"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Type"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "task_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Type"
+          },
+          "task_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Category"
+          },
+          "event_count": {
+            "type": "integer",
+            "title": "Event Count"
+          },
+          "task_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Key"
+          },
+          "resource_pool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Pool"
+          },
+          "active_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Seconds"
+          },
+          "active_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Since"
+          },
+          "idle_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idle Since"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Reason"
+          },
+          "upstream_task_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Upstream Task Ids"
+          },
+          "anomalies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Anomalies"
+          },
+          "workflow_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Name"
+          },
+          "waiting_for": {
+            "items": {
+              "$ref": "#/components/schemas/BlockerOut"
+            },
+            "type": "array",
+            "title": "Waiting For"
+          },
+          "forecast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentTaskForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "run_id",
+          "workflow_id",
+          "parent_task_id",
+          "agent_id",
+          "status",
+          "attempt",
+          "queued_at",
+          "first_started_at",
+          "started_at",
+          "finished_at",
+          "last_event_at",
+          "active_duration_seconds",
+          "waiting_seconds",
+          "blocked_seconds",
+          "source_type",
+          "source_name",
+          "provider",
+          "model_id",
+          "task_type",
+          "task_category",
+          "event_count",
+          "task_key",
+          "resource_pool",
+          "active_seconds",
+          "active_since",
+          "idle_since",
+          "end_reason",
+          "upstream_task_ids",
+          "anomalies",
+          "workflow_name",
+          "waiting_for",
+          "forecast"
+        ],
+        "title": "TaskListItem"
+      },
       "TaskOut": {
         "properties": {
           "task_id": {
@@ -2682,6 +5073,74 @@
             "type": "integer",
             "title": "Event Count"
           },
+          "task_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Key"
+          },
+          "resource_pool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Pool"
+          },
+          "active_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Seconds"
+          },
+          "active_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Since"
+          },
+          "idle_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idle Since"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Reason"
+          },
           "upstream_task_ids": {
             "items": {
               "type": "string"
@@ -2721,6 +5180,12 @@
           "task_type",
           "task_category",
           "event_count",
+          "task_key",
+          "resource_pool",
+          "active_seconds",
+          "active_since",
+          "idle_since",
+          "end_reason",
           "upstream_task_ids",
           "anomalies"
         ],
@@ -3456,6 +5921,118 @@
         ],
         "title": "WorkflowGraphPut"
       },
+      "WorkflowList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "limit",
+          "offset",
+          "total",
+          "as_of"
+        ],
+        "title": "WorkflowList"
+      },
+      "WorkflowListItem": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "open_runs": {
+            "type": "integer",
+            "title": "Open Runs"
+          },
+          "last_event_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event At"
+          },
+          "latest_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "forecast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentWorkflowForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "name",
+          "revision",
+          "runs",
+          "open_runs",
+          "last_event_at",
+          "latest_run",
+          "forecast"
+        ],
+        "title": "WorkflowListItem"
+      },
       "WorkflowOut": {
         "properties": {
           "workflow_id": {
@@ -3586,6 +6163,61 @@
           "counts_towards_completion": {
             "type": "boolean",
             "title": "Counts Towards Completion"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Type"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Reason"
           },
           "predicted_start_at": {
             "additionalProperties": {
@@ -3837,6 +6469,61 @@
           "counts_towards_completion": {
             "type": "boolean",
             "title": "Counts Towards Completion"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Type"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Reason"
           }
         },
         "type": "object",

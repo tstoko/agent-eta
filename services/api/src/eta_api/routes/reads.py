@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
+from eta_api import __version__
 from eta_api.api_models import (
     DependencyOut,
     EventList,
@@ -13,12 +15,26 @@ from eta_api.api_models import (
     RunDetail,
     RunList,
     RunOut,
+    SessionOut,
     TaskDetail,
+    TaskFilterValues,
+    TaskList,
+    TaskListItem,
     TaskOut,
 )
 from eta_api.auth import PrincipalDep
-from eta_api.deps import get_session
-from eta_api.models import Event, Run, Task, TaskDependency
+from eta_api.deps import get_now, get_session
+from eta_api.listing import (
+    IS_TASK,
+    RunsOf,
+    TaskStateFilter,
+    blockers,
+    filter_values,
+    latest_task_forecasts,
+    state_condition,
+    workflow_names,
+)
+from eta_api.models import Event, Run, Task, TaskDependency, Workspace
 
 router = APIRouter(prefix="/v1", tags=["reads"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -48,11 +64,35 @@ def _event_out(e: Event) -> EventOut:
     )
 
 
-def _ordered_events(workspace_id: str):  # type: ignore[no-untyped-def]
-    return (
-        select(Event)
-        .where(Event.workspace_id == workspace_id)
-        .order_by(Event.occurred_at, Event.sequence, Event.observed_at, Event.event_id)
+Order = Annotated[
+    Literal["asc", "desc"], Query(description="Oldest first (the stable event order) or newest")
+]
+
+
+def _ordered_events(workspace_id: str, order: str = "asc") -> Select[Event]:
+    # A missing sequence counts as 0, as in the reducer; databases disagree on where nulls go.
+    columns: tuple[Any, ...] = (
+        Event.occurred_at,
+        func.coalesce(Event.sequence, 0),
+        Event.observed_at,
+        Event.event_id,
+    )
+    if order == "desc":
+        columns = tuple(c.desc() for c in columns)
+    return select(Event).where(Event.workspace_id == workspace_id).order_by(*columns)
+
+
+def _event_page(
+    session: Session, workspace_id: str, condition: Any, limit: int, offset: int, order: str
+) -> EventList:
+    total = session.scalar(
+        select(func.count()).select_from(Event).where(Event.workspace_id == workspace_id, condition)
+    )
+    rows = session.scalars(
+        _ordered_events(workspace_id, order).where(condition).limit(limit).offset(offset)
+    )
+    return EventList(
+        items=[_event_out(e) for e in rows], limit=limit, offset=offset, total=total or 0
     )
 
 
@@ -126,37 +166,151 @@ def get_run_events(
     session: SessionDep,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
+    order: Order = "asc",
 ) -> EventList:
     ws = principal.workspace_id
     if session.get(Run, (ws, run_id)) is None:
         raise _not_found("run", run_id)
-    q = _ordered_events(ws).where(Event.run_id == run_id)
-    total = (
-        session.scalar(
-            select(func.count())
-            .select_from(Event)
-            .where(Event.workspace_id == ws, Event.run_id == run_id)
+    return _event_page(session, ws, Event.run_id == run_id, limit, offset, order)
+
+
+@router.get("/tasks", response_model=TaskList)
+def list_tasks(
+    principal: PrincipalDep,
+    session: SessionDep,
+    now: Annotated[datetime, Depends(get_now)],
+    state: Annotated[
+        TaskStateFilter | None,
+        Query(
+            description="open: not known to have ended. waiting: not running yet or not at the "
+            "moment. unsuccessful: failed or cancelled. unverified: the source lost sight of it "
+            "and its end is unknown; not part of open."
+        ),
+    ] = None,
+    source_type: str | None = None,
+    provider: str | None = None,
+    model_id: str | None = None,
+    task_type: str | None = None,
+    workflow_id: str | None = None,
+    run_id: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> TaskList:
+    """Tasks of all runs, latest activity first, with what each one is waiting for now and the
+    last stored forecast of the open ones. Computes nothing: ``POST /v1/tasks/forecasts`` does."""
+    ws = principal.workspace_id
+    conditions = [Task.workspace_id == ws, IS_TASK]
+    if state is not None:
+        conditions.append(state_condition(state))
+    wanted = {
+        Task.source_type: source_type,
+        Task.provider: provider,
+        Task.model_id: model_id,
+        Task.task_type: task_type,
+        Task.workflow_id: workflow_id,
+        Task.run_id: run_id,
+    }
+    conditions += [column == value for column, value in wanted.items() if value]
+    total = session.scalar(select(func.count()).select_from(Task).where(*conditions)) or 0
+    tasks = list(
+        session.scalars(
+            select(Task)
+            .where(*conditions)
+            .order_by(Task.last_event_at.desc(), Task.task_id)
+            .limit(limit)
+            .offset(offset)
         )
-        or 0
     )
-    rows = session.scalars(q.limit(limit).offset(offset))
-    return EventList(items=[_event_out(e) for e in rows], limit=limit, offset=offset, total=total)
+    upstream = _upstream(session, ws, [t.task_id for t in tasks])
+    runs = RunsOf(session, ws, tasks)
+    waiting_for = blockers(session, tasks, runs)
+    forecasts = latest_task_forecasts(session, ws, tasks, runs)
+    names = workflow_names(session, ws, tasks)
+    return TaskList(
+        items=[
+            TaskListItem(
+                **_task_out(t, upstream[t.task_id]).model_dump(),
+                workflow_name=names.get(t.workflow_id or ""),
+                waiting_for=waiting_for.get(t.task_id, []),
+                forecast=forecasts.get(t.task_id),
+            )
+            for t in tasks
+        ],
+        limit=limit,
+        offset=offset,
+        total=total,
+        as_of=now,
+    )
+
+
+@router.get("/task-filters", response_model=TaskFilterValues)
+def get_task_filters(principal: PrincipalDep, session: SessionDep) -> TaskFilterValues:
+    """Values that a list of tasks can be filtered by."""
+    return filter_values(session, principal.workspace_id)
 
 
 @router.get("/tasks/{task_id}", response_model=TaskDetail)
-def get_task(task_id: str, principal: PrincipalDep, session: SessionDep) -> TaskDetail:
+def get_task(
+    task_id: str,
+    principal: PrincipalDep,
+    session: SessionDep,
+    include_events: Annotated[
+        bool, Query(description="Without them, the history of a long task is not read")
+    ] = True,
+) -> TaskDetail:
     ws = principal.workspace_id
     task = session.get(Task, (ws, task_id))
     if task is None:
         raise _not_found("task", task_id)
-    upstream = list(
-        session.scalars(
-            select(TaskDependency.upstream_task_id)
-            .where(TaskDependency.workspace_id == ws, TaskDependency.downstream_task_id == task_id)
-            .order_by(TaskDependency.upstream_task_id)
-        )
-    )
-    events = session.scalars(_ordered_events(ws).where(Event.task_id == task_id).limit(1000))
+    first = _ordered_events(ws).where(Event.task_id == task_id).limit(1000)
+    events = session.scalars(first) if include_events else ()
     return TaskDetail(
-        **_task_out(task, upstream).model_dump(), events=[_event_out(e) for e in events]
+        **_task_out(task, _upstream(session, ws, [task_id])[task_id]).model_dump(),
+        events=[_event_out(e) for e in events],
+    )
+
+
+@router.get("/tasks/{task_id}/events", response_model=EventList)
+def get_task_events(
+    task_id: str,
+    principal: PrincipalDep,
+    session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    order: Order = "asc",
+) -> EventList:
+    ws = principal.workspace_id
+    if session.get(Task, (ws, task_id)) is None:
+        raise _not_found("task", task_id)
+    return _event_page(session, ws, Event.task_id == task_id, limit, offset, order)
+
+
+def _upstream(session: Session, workspace_id: str, task_ids: list[str]) -> dict[str, list[str]]:
+    found: dict[str, list[str]] = {t: [] for t in task_ids}
+    for downstream, upstream in session.execute(
+        select(TaskDependency.downstream_task_id, TaskDependency.upstream_task_id)
+        .where(
+            TaskDependency.workspace_id == workspace_id,
+            TaskDependency.downstream_task_id.in_(task_ids),
+        )
+        .order_by(TaskDependency.downstream_task_id, TaskDependency.upstream_task_id)
+    ):
+        found[downstream].append(upstream)
+    return found
+
+
+@router.get("/session", response_model=SessionOut)
+def get_session_info(
+    principal: PrincipalDep, session: SessionDep, now: Annotated[datetime, Depends(get_now)]
+) -> SessionOut:
+    """Which workspace the caller's key belongs to. A client can check a key with this."""
+    workspace = session.get(Workspace, principal.workspace_id)
+    return SessionOut.model_validate(
+        {
+            "workspace_id": principal.workspace_id,
+            "workspace_name": workspace.name if workspace else principal.workspace_id,
+            "auth_mode": principal.auth_mode,
+            "server_version": __version__,
+            "as_of": now,
+        }
     )

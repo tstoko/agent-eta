@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from eta_schemas import Identifier
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from eta_api.graphs import GraphDependency, GraphPool, GraphTask
 
@@ -53,6 +53,17 @@ class TaskOut(BaseModel):
     task_type: str | None
     task_category: str | None
     event_count: int
+    #: Step of the declared graph it carries out, and the resource pool it runs in.
+    task_key: str | None
+    resource_pool: str | None
+    #: Active seconds before ``active_since``; together they give the elapsed time at any moment.
+    active_seconds: float | None
+    active_since: datetime | None
+    #: Start of the waiting or blocked interval that is still open.
+    idle_since: datetime | None
+    #: Set while the source has lost sight of the task: it may have ended, and ``status`` is only
+    #: what was last known.
+    end_reason: str | None
     upstream_task_ids: list[str]
     anomalies: list[str]
 
@@ -105,7 +116,18 @@ class EventList(BaseModel):
 
 
 class TaskDetail(TaskOut):
+    #: The first 1,000 events, oldest first. ``GET /v1/tasks/{id}/events`` has all of them.
     events: list[EventOut]
+
+
+class SessionOut(BaseModel):
+    """Who the caller is, according to the server."""
+
+    workspace_id: str
+    workspace_name: str
+    auth_mode: Literal["local", "api_key"]
+    server_version: str
+    as_of: datetime
 
 
 class CohortLevelOut(BaseModel):
@@ -268,6 +290,13 @@ class WorkflowTaskState(TaskRef):
     finished_at: datetime | None
     #: False for work nested in an open task, cancelled tasks and overtaken steps.
     counts_towards_completion: bool
+    #: What is known about where its data comes from; null in older snapshots.
+    source_type: str | None = None
+    source_name: str | None = None
+    provider: str | None = None
+    model_id: str | None = None
+    #: See ``TaskOut.end_reason``.
+    end_reason: str | None = None
 
 
 class WorkflowTaskForecast(WorkflowTaskState):
@@ -433,3 +462,158 @@ class WorkflowDetail(BaseModel):
     omitted_finished_tasks: int
     #: Last stored forecast of this run. Reading it does not compute a new one.
     latest_forecast: WorkflowForecastOut | None
+
+
+# --- stored forecasts and lists ------------------------------------------------------------------
+
+
+class StoredTaskForecast(BaseModel):
+    """A forecast of one task as it was stored, with all stored quantiles (p10, p20, p50, p80 and
+    p90; fewer in snapshots made before migration 0005)."""
+
+    forecast_id: str
+    #: ``task``: made for this task. ``workflow``: its part of a forecast of the whole run.
+    basis: Literal["task", "workflow"]
+    as_of: datetime
+    attempt: int
+    #: Of the task when the forecast was made.
+    status: str
+    predicted_start_at: QuantileTimes
+    predicted_finish_at: QuantileTimes
+    remaining_seconds: QuantileSeconds
+    #: Active execution seconds left; only in forecasts made for this task.
+    active_remaining_seconds: QuantileSeconds | None = None
+    elapsed_active_seconds: float | None = None
+    waiting_for: list[UpstreamOut] = []
+    limited_by: list[LimitOut] = []
+    reason: Reason | None
+    reason_detail: str | None
+    confidence_label: Literal["none", "limited_history", "medium"]
+    confidence_reason: str | None = None
+    assumptions: list[str] = []
+    effective_sample_size: float
+    cohort_level: str | None
+    #: Evidence by cohort level; only in forecasts made for this task.
+    cohort: CohortOut | None = None
+    method: str
+    predictor_version: str
+
+
+class CurrentTaskForecast(StoredTaskForecast):
+    #: False: something was reported since that this forecast does not know about.
+    up_to_date: bool
+
+
+class BlockerOut(TaskRef):
+    """An unfinished task that another one depends on, as of now."""
+
+    status: str
+
+
+class TaskListItem(TaskOut):
+    workflow_name: str | None
+    #: Unfinished tasks it depends on. Empty for tasks that are running or have ended.
+    waiting_for: list[BlockerOut]
+    #: The last stored forecast of an open task. Reading it does not make a new one.
+    forecast: CurrentTaskForecast | None
+
+
+class TaskList(BaseModel):
+    items: list[TaskListItem]
+    limit: int
+    offset: int
+    total: int
+    #: Server time, for elapsed times.
+    as_of: datetime
+
+
+class TaskFilterValues(BaseModel):
+    """Values that occur in this workspace, at most 200 of each."""
+
+    source_types: list[str]
+    providers: list[str]
+    model_ids: list[str]
+    task_types: list[str]
+
+
+class TaskForecastRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    task_ids: Annotated[list[Identifier], Field(min_length=1, max_length=100)]
+    #: A stored forecast is reused when it is at most this old and nothing was reported since.
+    max_age_seconds: Annotated[float, Field(ge=0, le=3600)] = 60.0
+
+
+class TaskForecastBatch(BaseModel):
+    as_of: datetime
+    #: Per task id. Tasks that have ended, or whose end was not observed, are left out.
+    forecasts: dict[str, CurrentTaskForecast]
+    #: New snapshots stored by this request.
+    computed: int
+
+
+class TaskForecastHistory(BaseModel):
+    """Stored forecasts of one task, oldest first, and what actually happened."""
+
+    items: list[StoredTaskForecast]
+    #: Snapshots made while the task was open. A snapshot of the whole run in which the task did
+    #: not occur yet has no item.
+    total: int
+    status: str
+    attempt: int
+    #: When the current attempt ended; null while it is open.
+    actual_finished_at: datetime | None
+
+
+class WorkflowForecastSummary(BaseModel):
+    forecast_id: str
+    run_id: str
+    as_of: datetime
+    graph_revision: int
+    remaining_seconds: QuantileSeconds
+    predicted_finish_at: QuantileTimes
+    reason: Reason | None
+    reason_detail: str | None
+
+
+class CurrentWorkflowForecast(WorkflowForecastSummary):
+    #: False: something was reported since that this forecast does not know about.
+    up_to_date: bool
+
+
+class RunForecast(WorkflowForecastSummary):
+    #: Why it differs from the one before.
+    changes: list[ForecastChange]
+    p50_shift_seconds: float | None
+
+
+class RunForecastHistory(BaseModel):
+    """Stored forecasts of one run, oldest first, and what actually happened."""
+
+    items: list[RunForecast]
+    total: int
+    status: str
+    actual_finished_at: datetime | None
+
+
+class WorkflowListItem(BaseModel):
+    workflow_id: str
+    #: Null if the workflow was never declared and is only known from events.
+    name: str | None
+    #: Current graph revision; 0 while no graph is declared.
+    revision: int
+    runs: int
+    open_runs: int
+    last_event_at: datetime | None
+    #: The run that started last.
+    latest_run: RunOut | None
+    #: The last stored forecast of that run, if it is open.
+    forecast: CurrentWorkflowForecast | None
+
+
+class WorkflowList(BaseModel):
+    items: list[WorkflowListItem]
+    limit: int
+    offset: int
+    total: int
+    as_of: datetime

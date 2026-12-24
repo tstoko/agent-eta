@@ -40,7 +40,7 @@ _START_EVENTS = frozenset({EventType.TASK_QUEUED, EventType.TASK_RETRYING, Event
 _START_FEATURES = ("input_tokens", "input_bytes", "tool_name", "complexity_bucket")
 #: Bump when a derived task column is added or computed differently; ``eta-api migrate`` then
 #: rebuilds every stored task.
-TIMING_VERSION: Final = 2
+TIMING_VERSION: Final = 3
 _NOT_YET_RUNNING = frozenset({TaskStatus.UNKNOWN, TaskStatus.PENDING, TaskStatus.RETRYING})
 
 #: Provenance of a dependency edge (DATA_INGESTION.md §7). Only ``DECLARED`` constrains schedules.
@@ -101,6 +101,8 @@ class TaskState:
     upstream: dict[str, str] = field(default_factory=dict)
     task_key: str | None = None
     resource_pool: str | None = None
+    #: Why the end could not be verified, while that is the last thing reported about the task.
+    end_reason: str | None = None
     anomalies: list[str] = field(default_factory=list)
 
     @property
@@ -151,6 +153,15 @@ def _take_metadata(state: TaskState, ev: CanonicalEvent) -> None:
     state.source_type = ev.source_type.value
 
 
+def _unverified_end(ev: CanonicalEvent) -> str | None:
+    """The schema has no event for an unknown ending. A source that lost sight of a task says so
+    with ``status: unknown`` and ``attributes.end_reason`` (see docs/extension.md)."""
+    if ev.event_type is not EventType.TASK_PROGRESS or ev.status is not TaskStatus.UNKNOWN:
+        return None
+    reason = getattr(ev.attributes, "end_reason", None)
+    return reason[:100] if isinstance(reason, str) and reason else None
+
+
 def reduce_task(task_id: str, run_id: str, events: Iterable[CanonicalEvent]) -> TaskState:
     state = TaskState(task_id=task_id, run_id=run_id)
     unobserved_resume: str | None = None
@@ -188,6 +199,7 @@ def reduce_task(task_id: str, run_id: str, events: Iterable[CanonicalEvent]) -> 
             )
             continue
 
+        state.end_reason = _unverified_end(ev)
         if is_new_attempt:
             if explicit_attempt is not None and explicit_attempt > state.attempt:
                 state.attempt = explicit_attempt

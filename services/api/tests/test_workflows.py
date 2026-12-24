@@ -18,6 +18,7 @@ from conftest import T0, ev, make_client
 from eta_api.db import Database
 from eta_api.deps import get_now
 from eta_api.models import Prediction, WorkflowForecast, WorkflowGraphRow
+from eta_api.workflows import only_quantiles
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import func, inspect, select, update
@@ -693,7 +694,9 @@ def test_get_workflow_shows_graph_states_and_the_stored_forecast(flow: Flow) -> 
     }
     assert len(w["dependencies"]) == 2 and w["latest_forecast"] is None
     f = flow.forecast()
-    assert get()["latest_forecast"] == f
+    stored = get()["latest_forecast"]  # has every stored quantile, not only those asked for
+    assert set(stored["remaining_seconds"]) == {"p10", "p20", "p50", "p80", "p90"}
+    assert only_quantiles(stored, [0.5, 0.8, 0.9]) == f
     flow.post(ev("task_started", "z", "r9", flow.clock.at + 5, workflow_id="only_events"))
     r = flow.api.get("/v1/workflows/only_events", headers=flow.headers)
     assert r.status_code == 200 and r.json()["graph"] is None
@@ -706,7 +709,7 @@ def test_snapshots_and_graph_revisions_are_immutable(flow: Flow, db: Database) -
     with db.sessionmaker() as s:
         row = s.scalars(select(WorkflowForecast)).one()
         assert row.forecast_id == f["forecast_id"]
-        assert row.result == f
+        assert only_quantiles(row.result, [0.5, 0.8, 0.9]) == f
         assert row.inputs["tasks"]["key:a"]["state"] == ["running", 1]
         assert set(row.remaining_seconds) >= {"p10", "p20", "p50", "p80", "p90"}
     for change in (

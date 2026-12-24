@@ -1,4 +1,4 @@
-# Local development stack: PostgreSQL + API. Dashboard/extension join in later milestones.
+# Local development stack: PostgreSQL + API, which also serves the dashboard at /dashboard/.
 name: agent-eta
 services:
   postgres:

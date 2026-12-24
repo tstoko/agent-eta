@@ -35,6 +35,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from eta_api.api_models import WorkflowForecastOut
+from eta_api.changes import current_seq
 from eta_api.forecasting import (
     FALLBACK_NOTES,
     STORED_QUANTILES,
@@ -524,8 +525,23 @@ def describe_nodes(plan: Plan) -> list[dict[str, Any]]:
             "started_at": n.task.started_at,
             "finished_at": n.task.finished_at,
             "counts_towards_completion": n.counts,
+            **_origin(n.task),
         }
         for n in _in_order(plan)
+    ]
+
+
+def _origin(task: Task) -> dict[str, Any]:
+    names = ("source_type", "source_name", "provider", "model_id", "end_reason")
+    return {name: getattr(task, name) for name in names}
+
+
+def unfinished_upstream(plan: Plan, task_id: str) -> list[dict[str, Any]]:
+    """What a task is waiting for right now: unfinished tasks it directly depends on."""
+    return [
+        {**plan.nodes[up].ref, "status": plan.nodes[up].task.status}
+        for up, down in sorted(plan.pending_edges)
+        if down == task_id
     ]
 
 
@@ -560,6 +576,77 @@ def latest_forecast(session: Session, run: Run) -> WorkflowForecast | None:
     ).first()
 
 
+def is_current(seq: int | None, run: Run, graph: Graph | None) -> bool:
+    """Whether nothing was reported about the run or its graph since number ``seq``."""
+    return seq is not None and max(run.change_seq, graph.change_seq if graph else 0) <= seq
+
+
+def still_refused(median: float | None, seq: int | None, workspace_seq: int) -> bool:
+    """A refusal can only turn into an estimate through something new, usually a finished
+    task. Until anything at all was reported in the workspace, it stays valid at any age. So an
+    abandoned task does not collect a refusal a minute for as long as somebody shows it."""
+    return median is None and seq is not None and workspace_seq <= seq
+
+
+def is_recent(at: datetime, now: datetime, max_age_seconds: float) -> bool:
+    """Of two simultaneous requests the later one to be served can have the earlier time, so a
+    forecast from slightly after ``now`` is recent as well."""
+    return abs((now - at).total_seconds()) <= max_age_seconds
+
+
+def reusable_forecast(
+    session: Session,
+    run: Run | None,
+    graph: Graph | None,
+    quantiles: Sequence[float],
+    now: datetime,
+    max_age_seconds: float,
+) -> WorkflowForecastOut | None:
+    """The last stored forecast, if it is young enough and nothing was reported since."""
+    if run is None or run.status in _TERMINAL:
+        return None
+    stored = latest_forecast(session, run)
+    if (
+        stored is None
+        or not is_current(stored.state_seq, run, graph)
+        or not (
+            is_recent(stored.generated_at, now, max_age_seconds)
+            or still_refused(
+                stored.remaining_seconds.get("p50"),
+                stored.state_seq,
+                current_seq(session, run.workspace_id),
+            )
+        )
+        or (stored.simulator_version, stored.predictor_version)
+        != (SIMULATOR_VERSION, PREDICTOR_VERSION)
+        or not {quantile_name(q) for q in quantiles} <= stored.result["remaining_seconds"].keys()
+    ):
+        return None
+    return WorkflowForecastOut.model_validate(only_quantiles(stored.result, quantiles))
+
+
+_QUANTILE_FIELDS = frozenset({"predicted_start_at", "predicted_finish_at", "remaining_seconds"})
+
+
+def only_quantiles(value: Any, quantiles: Sequence[float]) -> Any:
+    """A stored result reduced to the quantiles somebody asked for."""
+    names = [quantile_name(q) for q in quantiles]
+
+    def reduce(v: Any) -> Any:
+        if isinstance(v, list):
+            return [reduce(x) for x in v]
+        if not isinstance(v, dict):
+            return v
+        return {
+            k: {n: x[n] for n in names if n in x}
+            if k in _QUANTILE_FIELDS and isinstance(x, dict)
+            else reduce(x)
+            for k, x in v.items()
+        }
+
+    return reduce(value)
+
+
 def forecast_workflow(
     session: Session,
     workflow_id: str,
@@ -572,7 +659,23 @@ def forecast_workflow(
     """Forecast one run of a workflow and store the snapshot.
 
     A run that has ended, and a workflow without a run, have nothing to forecast or store.
+    The snapshot always has every stored quantile, whichever were asked for, so that it can
+    answer the next caller and be scored.
     """
+    asked, quantiles = quantiles, sorted({*STORED_QUANTILES, *quantiles})
+    full = _forecast_workflow(session, workflow_id, run, graph, quantiles, now, histories)
+    return WorkflowForecastOut.model_validate(only_quantiles(full.model_dump(), asked))
+
+
+def _forecast_workflow(
+    session: Session,
+    workflow_id: str,
+    run: Run | None,
+    graph: Graph | None,
+    quantiles: Sequence[float],
+    now: datetime,
+    histories: Histories,
+) -> WorkflowForecastOut:
     names = [quantile_name(q) for q in quantiles]
     base: dict[str, Any] = {
         "workflow_id": workflow_id,
@@ -668,6 +771,7 @@ def forecast_workflow(
             result=result.model_dump(mode="json"),
             simulator_version=SIMULATOR_VERSION,
             predictor_version=PREDICTOR_VERSION,
+            state_seq=histories.state_seq,
         )
     )
     session.commit()
@@ -730,6 +834,7 @@ def _task_out(
         "started_at": task.started_at,
         "finished_at": task.finished_at,
         "counts_towards_completion": node.counts,
+        **_origin(task),
         "predicted_start_at": nothing,
         "predicted_finish_at": nothing,
         "remaining_seconds": nothing,

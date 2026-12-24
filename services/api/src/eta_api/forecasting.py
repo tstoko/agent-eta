@@ -29,8 +29,9 @@ from fastapi.encoders import jsonable_encoder as jsonable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from eta_api.changes import current_seq
 from eta_api.config import Settings
-from eta_api.models import Prediction, Task
+from eta_api.models import Prediction, Run, Task, WorkflowForecast
 
 #: Always computed and stored, whatever the caller asks for, so calibration can score them.
 STORED_QUANTILES: Final = (0.1, 0.2, 0.5, 0.8, 0.9)
@@ -81,6 +82,8 @@ class Timing:
 
 
 def timing_at(task: Task, now: datetime) -> Timing:
+    if task.end_reason is not None and task.last_event_at is not None:
+        now = min(now, task.last_event_at)  # it was last seen then, and may have ended since
     active, waiting, blocked = (
         task.active_seconds,
         task.waiting_seconds or 0.0,
@@ -167,6 +170,7 @@ _HISTORY_COLUMNS: Final = tuple(
         "blocked_seconds",
         "active_since",
         "idle_since",
+        "end_reason",
         "start_features",
         "source_type",
         "source_name",
@@ -188,7 +192,12 @@ class Histories:
     ) -> None:
         self._session, self._workspace_id = session, workspace_id
         self._now, self.settings = now, settings
+        #: The workspace's change number before anything was read. Create this object first: then
+        #: everything read afterwards includes every change up to this number.
+        self.state_seq = current_seq(session, workspace_id)
         self._loaded: dict[str | None, History] = {None: History([])}
+        #: How earlier forecasts held up, per kind of forecast (see ``_confidence``).
+        self.p80_scores: dict[tuple[str | None, str | None, bool], dict[str, Any] | None] = {}
 
     def of(self, task_type: str | None) -> History:
         if task_type not in self._loaded:
@@ -225,8 +234,26 @@ def time_at(now: datetime, seconds: float | None) -> datetime | None:
         return None
 
 
+def _p80_score(session: Session, task: Task, histories: Histories) -> dict[str, Any] | None:
+    running = task.status == "running"
+    kind = (task.task_type, task.source_type, running)
+    if kind not in histories.p80_scores:
+        rows, _ = _read_predictions(
+            session, task.workspace_id, task.task_type, task.source_type, _CONFIDENCE_LIMIT
+        )
+        pairs, _ = _score((r for r in rows if (r[0].status == "running") == running), "first")
+        metrics = forecast_metrics((actual, _quantiles(p)) for p, actual in pairs)
+        histories.p80_scores[kind] = metrics["quantiles"].get("p80") if metrics else None
+    return histories.p80_scores[kind]
+
+
 def _confidence(
-    session: Session, task: Task, f: Forecast, reason: str | None, detail: str | None
+    session: Session,
+    task: Task,
+    f: Forecast,
+    reason: str | None,
+    detail: str | None,
+    histories: Histories,
 ) -> tuple[str, str]:
     """Judged by how earlier forecasts of the same kind turned out: a forecast of a task that
     still has to start also depends on its workflow, so the two kinds are not mixed."""
@@ -237,13 +264,7 @@ def _confidence(
         f"{'run' if f.n_groups == 1 else 'runs'} "
         f"(effective sample size {f.effective_sample_size:.1f}, cohort {f.cohort_level})"
     )
-    rows, _ = _read_predictions(
-        session, task.workspace_id, task.task_type, task.source_type, _CONFIDENCE_LIMIT
-    )
-    running = task.status == "running"
-    pairs, _ = _score((r for r in rows if (r[0].status == "running") == running), "first")
-    metrics = forecast_metrics((actual, _quantiles(p)) for p, actual in pairs)
-    p80 = metrics["quantiles"].get("p80") if metrics else None
+    p80 = _p80_score(session, task, histories)
     if p80 is None or p80["n"] < _MEDIUM_MIN_SCORED:
         return "limited_history", f"broad uncertainty; {size}; accuracy not yet measured here"
     measured = f"P80 held for {p80['coverage']:.0%} of {p80['n']} finished forecasts"
@@ -263,6 +284,9 @@ def has_not_started(task: Task) -> bool:
 
 def predict(task: Task, histories: Histories, now: datetime) -> Forecast:
     """Remaining active time of the task's current attempt."""
+    if task.end_reason is not None:
+        # It may have ended already; there is no remaining time to speak of.
+        return Forecast(None, "unknown", "end_not_observed", None, (), 0.0, 0, 0, 0)
     context = TaskContext(
         target_type=task.task_type,
         as_of=now,
@@ -297,7 +321,8 @@ def forecast_task(
     histories: Histories,
     schedule: Schedule | None = None,
 ) -> dict[str, Any]:
-    """Forecast one task and store the snapshot. Returns the response fields.
+    """Forecast one task and add the snapshot to the session; the caller commits. Returns the
+    response fields.
 
     ``schedule`` supplies start and finish times of a task that is not running.
     """
@@ -366,7 +391,9 @@ def forecast_task(
         out |= {"waiting_for": schedule.waiting_for, "limited_by": schedule.limited_by}
     else:
         remaining = active if reason is None else dict.fromkeys(active)
-    label, why = _confidence(session, task, f, reason, detail)
+    label, why = _confidence(session, task, f, reason, detail, histories)
+
+    assumptions += f.notes
 
     snapshot = Prediction(
         prediction_id=str(uuid4()),
@@ -389,7 +416,10 @@ def forecast_task(
         active_remaining_seconds=active,
         reason=reason,
         reason_detail=detail,
+        limited_by=jsonable(schedule.limited_by) if schedule is not None else None,
         confidence_label=label,
+        confidence_reason=why,
+        assumptions=assumptions,
         effective_sample_size=f.effective_sample_size,
         cohort=_cohort(f),
         features={"numeric": description["numeric"], "categorical": description["categorical"]},
@@ -397,9 +427,9 @@ def forecast_task(
         history_scope=HISTORY_SCOPE,
         method=f.method,
         predictor_version=f.predictor_version,
+        state_seq=histories.state_seq,
     )
     session.add(snapshot)
-    session.commit()
     return out | {
         "predicted_start_at": {n: time_at(now, start[n]) for n in names},
         "predicted_finish_at": {n: time_at(now, remaining[n]) for n in names},
@@ -413,7 +443,7 @@ def forecast_task(
         "cohort": snapshot.cohort,
         "confidence_label": label,
         "confidence_reason": why,
-        "assumptions": [*assumptions, *f.notes],
+        "assumptions": assumptions,
         "prediction_id": snapshot.prediction_id,
     }
 
@@ -440,6 +470,7 @@ def _cohort(f: Forecast) -> dict[str, Any]:
 
 _Row = tuple[Prediction, Task]
 #: ``status`` is the task's status when the forecast was made.
+WORKFLOW: Final = "workflow"
 _SEGMENTS = ("source_type", "task_category", "provider", "model_id", "status")
 
 
@@ -503,6 +534,50 @@ def _score(
     return pairs, excluded
 
 
+@dataclass(frozen=True)
+class _RunForecast:
+    """A stored workflow forecast with the fields ``_score`` looks at."""
+
+    task_id: str
+    workflow_id: str
+    generated_at: datetime
+    remaining_seconds: dict[str, float | None]
+    attempt: int = 1
+
+
+@dataclass(frozen=True)
+class _RunEnd:
+    status: str
+    finished_at: datetime | None
+    attempt: int = 1
+
+
+def _read_workflow_forecasts(session: Session, workspace_id: str) -> tuple[list[_Row], bool]:
+    query = (
+        select(
+            WorkflowForecast.run_id,
+            WorkflowForecast.workflow_id,
+            WorkflowForecast.generated_at,
+            WorkflowForecast.remaining_seconds,
+            Run.status,
+            Run.finished_at,
+        )
+        .join(
+            Run,
+            (Run.workspace_id == WorkflowForecast.workspace_id)
+            & (Run.run_id == WorkflowForecast.run_id),
+        )
+        .where(WorkflowForecast.workspace_id == workspace_id)
+        .order_by(WorkflowForecast.id.desc())
+        .limit(CALIBRATION_LIMIT + 1)
+    )
+    rows = [
+        cast(_Row, (_RunForecast(run_id, workflow_id, at, seconds), _RunEnd(status, finished_at)))
+        for run_id, workflow_id, at, seconds, status, finished_at in session.execute(query)
+    ]
+    return rows[:CALIBRATION_LIMIT][::-1], len(rows) > CALIBRATION_LIMIT
+
+
 def calibration(
     session: Session,
     workspace_id: str,
@@ -515,11 +590,17 @@ def calibration(
     by_target: dict[str, list[_Row]] = defaultdict(list)
     for p, t in rows:
         by_target[p.target_type or "unknown"].append((p, t))
+    if target_type in (None, WORKFLOW) and source_type is None:
+        # Forecasts of whole runs. They are of no source: a run can mix several.
+        by_target[WORKFLOW], cut = _read_workflow_forecasts(session, workspace_id)
+        truncated = truncated or cut
+        if not by_target[WORKFLOW]:
+            del by_target[WORKFLOW]
     result = {}
     for name, group in sorted(by_target.items()):
         pairs, excluded = _score(group, selection)
         segments: dict[str, dict[str, Any]] = {}
-        for dimension in _SEGMENTS:
+        for dimension in ("workflow_id",) if name == WORKFLOW else _SEGMENTS:
             split: dict[str, list[tuple[Prediction, float]]] = defaultdict(list)
             for p, actual in pairs:
                 split[getattr(p, dimension) or "unknown"].append((p, actual))
@@ -543,7 +624,8 @@ def calibration(
         "definitions": {
             "actual": "wall-clock seconds from the forecast to the observed completion",
             "scored": "forecasts with an estimate whose attempt completed successfully after "
-            "the forecast; failed or retried attempts have no successful duration to compare",
+            "the forecast; failed or retried attempts have no successful duration to compare. "
+            "Target type workflow: forecasts of whole runs that completed",
             "selection": "first = earliest estimate per task attempt, last = latest, all = every "
             "stored estimate (repeatedly polled tasks weigh more)",
         },

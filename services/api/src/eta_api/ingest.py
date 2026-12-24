@@ -29,6 +29,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
+from eta_api.changes import record_change
 from eta_api.db import utcnow
 from eta_api.models import Event, Run, Task, TaskDependency
 from eta_api.reducer import TIMING_VERSION, RunState, reduce_run, reduce_task
@@ -232,6 +233,7 @@ def ingest_events(
         )
 
     _recompute(session, workspace_id, sorted(touched_tasks), run_ids)
+    record_change(session, workspace_id, run_ids=run_ids, task_ids=sorted(touched_tasks))
     session.commit()
     return result
 
@@ -418,6 +420,7 @@ def _recompute(
             "start_features",
             "task_key",
             "resource_pool",
+            "end_reason",
         ):
             setattr(row, name, getattr(st, name))
         row.timing_version = TIMING_VERSION

@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from eta_api.changes import record_change
 from eta_api.db import utcnow
 from eta_api.ingest import insert_into
 from eta_api.models import Workflow, WorkflowGraphRow
@@ -125,6 +126,8 @@ class Graph:
     revision: int
     definition: dict[str, Any]
     created_at: Any = None
+    #: Change number of the workflow's declaration.
+    change_seq: int = 0
 
 
 def validate(graph: WorkflowGraphIn) -> None:
@@ -160,6 +163,7 @@ def load_graph(session: Session, workspace_id: str, workflow_id: str | None) -> 
         workflow.revision,
         empty if row is None else row.definition,
         None if row is None else row.created_at,
+        workflow.change_seq,
     )
 
 
@@ -171,6 +175,8 @@ def create_workflow(session: Session, workspace_id: str, workflow_id: str, name:
         .on_conflict_do_nothing()
         .returning(Workflow.workflow_id)
     )
+    if created is not None:
+        record_change(session, workspace_id, workflow_ids=[workflow_id])
     session.commit()
     return created is not None
 
@@ -222,7 +228,8 @@ def put_graph(
             current,
         )
     now = utcnow()
-    if graph.name is not None and graph.name != workflow.name:
+    renamed = graph.name is not None and graph.name != workflow.name
+    if graph.name is not None and renamed:
         workflow.name, workflow.updated_at = graph.name, now
     if not same:
         workflow.revision, workflow.updated_at = current + 1, now
@@ -238,5 +245,8 @@ def put_graph(
         session.add(row)
     assert row is not None
     result = Graph(workflow_id, workflow.name, workflow.revision, row.definition, row.created_at)
+    if renamed or not same:
+        session.flush()
+        record_change(session, workspace_id, workflow_ids=[workflow_id])
     session.commit()
     return result, not same
