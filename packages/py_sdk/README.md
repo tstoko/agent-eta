@@ -1,13 +1,14 @@
 # universal-eta (Python SDK)
 
 Instrument your own agent or pipeline code so an ETA server can record what ran, how long it
-took and what depended on what. Import name: `universal_eta`. Python 3.12+, standard library only.
+took and what depended on what. Import name: `universal_eta`. Python 3.12+, standard library only;
+the OpenAI Agents SDK integration is an optional extra.
 
 Not published to PyPI. Install from a checkout of this repository:
 
 ```bash
 pip install /path/to/repo/packages/py_sdk
-# or, in a uv project
+# or, in a uv project (add --editable if you also add packages/otel_mapper)
 uv add /path/to/repo/packages/py_sdk
 ```
 
@@ -131,6 +132,37 @@ with eta.workflow("launch-flow") as wf:
 - Neither call raises because of the backend. Both have async variants: `adeclare_workflow`,
   `aget_workflow_forecast`.
 
+## Integrations
+
+The [developer guide](../../docs/developer-guide.md) covers all the ways in, and what each cannot
+see.
+
+### OpenAI Agents SDK
+
+```bash
+pip install "/path/to/repo/packages/py_sdk[openai-agents]"   # openai-agents 0.30.0 or later
+```
+
+```python
+from agents import add_trace_processor
+from universal_eta import Client
+from universal_eta.integrations.openai_agents import EtaTracingProcessor
+
+add_trace_processor(EtaTracingProcessor(Client("http://127.0.0.1:8000")))
+```
+
+One SDK trace is one run; runner runs, agents, model calls and function tools are tasks, and a run
+waiting for tool approval is `waiting`. Your other trace processors stay, including the SDK's
+default exporter to OpenAI. `CAPABILITIES` in the same module lists what it cannot see. Tested
+with openai-agents 0.30.0 and local fake models; no OpenAI model was called.
+
+### Events built elsewhere
+
+`eta.submit_event(event)` queues an already built canonical event; `eta.send_events(events)` sends
+a list now and returns counts, for imports. Whoever builds an event answers for what it contains.
+
+OpenTelemetry GenAI spans are handled by [`universal-eta-otel`](../otel_mapper/README.md).
+
 ## What is sent
 
 Metadata only: run, task and event ids; event type, attempt and timestamps; the workflow name,
@@ -170,11 +202,12 @@ and agent ids are replaced with `_`.
 - Run events need a task id in schema v1, so each run also lists an entry `<run_id>.run` with
   status `unknown` and no task type. Skip it when listing tasks.
 - Timestamps come from the machine's wall clock.
-- No OpenTelemetry mapping and no automatic instrumentation of model SDKs.
+- No automatic instrumentation of model provider SDKs.
 
 ## Example
 
-[`examples/sdk_quickstart`](../../examples/sdk_quickstart/quickstart.py) instruments real local
+[`examples/integrations`](../../examples/integrations/README.md) has an instrumented agent loop, an
+OpenTelemetry one and an Agents SDK one. [`examples/sdk_quickstart`](../../examples/sdk_quickstart/quickstart.py) instruments real local
 work, builds history and asks for a forecast. With a server running:
 
 ```bash

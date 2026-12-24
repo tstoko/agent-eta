@@ -6,6 +6,9 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []
 
+[project.optional-dependencies]
+openai-agents = ["openai-agents>=0.30"]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

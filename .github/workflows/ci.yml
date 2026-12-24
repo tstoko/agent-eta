@@ -53,6 +53,8 @@ jobs:
           uv run eta-api serve > /tmp/serve.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/readyz && break; sleep 1; done
           make five-agents || { cat /tmp/serve.log; exit 1; }
+      - name: Integrations install outside the workspace, with and without extras
+        run: sh examples/integrations/check_install.sh
       - name: OpenAPI is up to date
         run: uv run eta-api openapi > /tmp/openapi.json && diff -u docs/openapi.json /tmp/openapi.json
 

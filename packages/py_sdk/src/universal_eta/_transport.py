@@ -14,7 +14,7 @@ import logging
 import threading
 import urllib.error
 import urllib.request
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -88,6 +88,10 @@ class Stats:
     dropped_queue_full: int = 0
     dropped_undelivered: int = 0
     dropped_rejected: int = 0
+    #: Events the server already had. They are also counted in ``sent``.
+    duplicates: int = 0
+    #: Why events were last given up on, for example ``HTTP 401``. Never holds event data.
+    last_error: str | None = None
 
     @property
     def dropped(self) -> int:
@@ -122,6 +126,8 @@ class Sender:
         self._full = 0
         self._undelivered = 0
         self._rejected = 0
+        self._duplicates = 0
+        self._last_error: str | None = None
 
     # --- called by the host ----------------------------------------------------------------
 
@@ -152,6 +158,8 @@ class Sender:
                 dropped_queue_full=self._full,
                 dropped_undelivered=self._undelivered,
                 dropped_rejected=self._rejected,
+                duplicates=self._duplicates,
+                last_error=self._last_error,
             )
 
     def flush(self, timeout: float) -> bool:
@@ -173,6 +181,27 @@ class Sender:
         if self._thread is not None:
             self._thread.join(0.1)  # a daemon: never hold the host for a stuck request
         return delivered
+
+    def send_now(self, events: list[dict[str, Any]]) -> Stats:
+        """Deliver on the calling thread and return the counts for these events only.
+
+        Not bounded by the queue, for importing a file. Same batching and retries.
+        """
+        tally: Counter[str] = Counter()
+        errors: list[str] = []
+        for start in range(0, len(events), self._batch_size):
+            batch = events[start : start + self._batch_size]
+            try:
+                self._deliver(batch, tally, errors)
+            except Exception as exc:  # e.g. a value that cannot be written as JSON
+                self._give_up(len(batch), "rejected", type(exc).__name__, tally, errors)
+        return Stats(
+            sent=tally["sent"],
+            dropped_undelivered=tally["undelivered"],
+            dropped_rejected=tally["rejected"],
+            duplicates=tally["duplicates"],
+            last_error=errors[-1] if errors else None,
+        )
 
     # --- sender thread ---------------------------------------------------------------------
 
@@ -202,7 +231,21 @@ class Sender:
                 self._inflight = 0
                 self._cond.notify_all()
 
-    def _deliver(self, batch: list[dict[str, Any]]) -> None:
+    def _count(self, tally: Counter[str] | None, **counts: int) -> None:
+        with self._cond:
+            self._sent += counts.get("sent", 0)
+            self._rejected += counts.get("rejected", 0)
+            self._undelivered += counts.get("undelivered", 0)
+            self._duplicates += counts.get("duplicates", 0)
+        if tally is not None:
+            tally.update(counts)
+
+    def _deliver(
+        self,
+        batch: list[dict[str, Any]],
+        tally: Counter[str] | None = None,
+        errors: list[str] | None = None,
+    ) -> None:
         body = json.dumps({"events": batch}).encode()
         retries = 0
         filtered = False
@@ -215,35 +258,45 @@ class Sender:
                 reply = parse_json(raw)
                 if status == 200 and isinstance(reply, dict) and "accepted" in reply:
                     conflicts = int(reply.get("conflicts") or 0)
-                    with self._cond:
-                        self._sent += len(batch) - conflicts
-                        self._rejected += conflicts
+                    self._count(
+                        tally,
+                        sent=len(batch) - conflicts,
+                        rejected=conflicts,
+                        duplicates=int(reply.get("duplicates") or 0),
+                    )
                     return
                 reason = f"HTTP {status}"
                 if status == 422 and not filtered:
                     keep = _without_invalid(batch, reply)
                     if keep is not None:
-                        self._give_up(len(batch) - len(keep), "rejected", reason)
+                        self._give_up(len(batch) - len(keep), "rejected", reason, tally, errors)
                         if not keep:
                             return
                         batch, filtered = keep, True
                         body = json.dumps({"events": batch}).encode()
                         continue
                 if status not in (408, 429) and status < 500:
-                    self._give_up(len(batch), "rejected", reason)
+                    self._give_up(len(batch), "rejected", reason, tally, errors)
                     return
             delay = min(self._backoff * 2 ** min(retries, 30), self._backoff_max)
             retries += 1
             if retries > self._max_retries or self._abort.wait(delay):
-                self._give_up(len(batch), "undelivered", reason)
+                self._give_up(len(batch), "undelivered", reason, tally, errors)
                 return
 
-    def _give_up(self, n: int, kind: str, reason: str) -> None:
+    def _give_up(
+        self,
+        n: int,
+        kind: str,
+        reason: str,
+        tally: Counter[str] | None = None,
+        errors: list[str] | None = None,
+    ) -> None:
+        self._count(tally, **{kind: n})
+        if errors is not None:
+            errors.append(reason)
         with self._cond:
-            if kind == "rejected":
-                self._rejected += n
-            else:
-                self._undelivered += n
+            self._last_error = reason
             first, self._warned = not self._warned, True
         level = logging.WARNING if first else logging.DEBUG
         log.log(level, "dropped %d ETA event(s): %s (%s)", n, kind, reason)

@@ -257,6 +257,30 @@ class Client:
 
     # --- delivery --------------------------------------------------------------------------
 
+    def submit_event(self, event: Mapping[str, Any]) -> None:
+        """Queue an already built canonical event, for integrations. Never blocks or raises.
+
+        The event is sent as it is: whoever builds it answers for what it contains.
+        """
+        if self._sender is None:
+            return
+        try:
+            self._sender.put(dict(event))
+        except Exception as exc:
+            log.debug("could not record an ETA event (%s)", type(exc).__name__)
+            self._sender.discard()
+
+    def send_events(self, events: Iterable[Mapping[str, Any]]) -> Stats:
+        """Send built events now and return what happened to them, for importing a file.
+
+        Blocks until each batch is answered or given up on after the usual retries. Unlike
+        :meth:`submit_event` nothing is dropped for lack of queue space. Never raises because of
+        the backend.
+        """
+        if self._sender is None:
+            return Stats()
+        return self._sender.send_now([dict(event) for event in events])
+
     def _emit(self, **fields: Any) -> None:
         if self._sender is None:
             return

@@ -12,6 +12,7 @@ dependencies = [
   "eta-predictor",
   "eta-workflow",
   "universal-eta",
+  "universal-eta-otel",
 ]
 
 [tool.uv]
@@ -21,6 +22,7 @@ package = false
 members = [
   "packages/schemas",
   "packages/py_sdk",
+  "packages/otel_mapper",
   "packages/data_sources",
   "packages/data_pipeline",
   "packages/evaluation",
@@ -38,6 +40,7 @@ eta-data-pipeline = { workspace = true }
 eta-evaluation = { workspace = true }
 eta-predictor = { workspace = true }
 eta-workflow = { workspace = true }
+universal-eta-otel = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -45,6 +48,10 @@ dev = [
   "httpx>=0.27",
   "ruff>=0.6",
   "mypy>=1.11",
+  # The optional integrations, so that their tests run against the real libraries.
+  "openai-agents>=0.30",
+  "opentelemetry-sdk>=1.30",
+  "opentelemetry-exporter-otlp-json-common>=0.67b0",
 ]
 
 [tool.ruff]
@@ -62,6 +69,7 @@ plugins = ["pydantic.mypy"]
 mypy_path = [
   "packages/schemas/src",
   "packages/py_sdk/src",
+  "packages/otel_mapper/src",
   "packages/data_sources/src",
   "packages/data_pipeline/src",
   "packages/evaluation/src",
@@ -69,7 +77,7 @@ mypy_path = [
   "packages/workflow/src",
   "services/api/src",
 ]
-packages = ["eta_schemas", "universal_eta", "eta_api", "eta_data_sources", "eta_data_pipeline", "eta_evaluation", "eta_predictor", "eta_workflow"]
+packages = ["eta_schemas", "universal_eta", "eta_otel", "eta_api", "eta_data_sources", "eta_data_pipeline", "eta_evaluation", "eta_predictor", "eta_workflow"]
 
 [[tool.mypy.overrides]]
 module = ["alembic.*", "zstandard.*"]
@@ -79,6 +87,7 @@ ignore_missing_imports = true
 testpaths = [
   "packages/schemas/tests",
   "packages/py_sdk/tests",
+  "packages/otel_mapper/tests",
   "packages/data_sources/tests",
   "packages/data_pipeline/tests",
   "packages/evaluation/tests",
@@ -86,17 +95,20 @@ testpaths = [
   "packages/workflow/tests",
   "services/api/tests",
   "examples/demo_five_agents",
+  "examples/integrations",
 ]
 # Explicit src paths keep tests working even if editable-install .pth files are skipped
 # (macOS can flag them hidden; see README).
 pythonpath = [
   "packages/schemas/src",
   "packages/py_sdk/src",
+  "packages/otel_mapper/src",
   "packages/data_sources/src",
   "packages/data_pipeline/src",
   "packages/evaluation/src",
   "packages/predictor/src",
   "packages/workflow/src",
   "services/api/src",
+  "packages/py_sdk/tests",  # the stub backend, also used by the integrations' tests
 ]
 addopts = "-q"
