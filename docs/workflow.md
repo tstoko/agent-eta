@@ -76,7 +76,7 @@ in one task does not shift the others by chance. Draws are stratified (Latin hyp
 | `reason` | `reason_detail` |
 |---|---|
 | `blocked` | `task_failed`, `task_cancelled`, `dependency_cycle`, `upstream_failed`, `upstream_cancelled`, `upstream_dependency_cycle` |
-| `unknown` | `waiting_time_unknown`, `blocked_time_unknown`, `retry_not_started`, `upstream_not_reported`, `upstream_unpredictable`, `slot_unpredictable`, `overtaken_by_a_dependent_task`, `no_graph`, `no_run`, `no_open_tasks`, `run_finished`, `too_many_open_tasks` (over 200), or as for a single task |
+| `unknown` | `waiting_time_unknown`, `blocked_time_unknown`, `retry_not_started`, `upstream_not_reported`, `upstream_unpredictable`, `slot_unpredictable`, `overtaken_by_a_dependent_task`, `no_graph`, `no_run`, `no_open_tasks`, `run_finished`, `end_not_observed` (the source lost sight of the task), `too_many_open_tasks` (over 200), or as for a single task |
 | `insufficient_history` | `beyond_supported_history`, `upstream_unpredictable`, `slot_unpredictable`, or as in [`predictor.md`](predictor.md) |
 | `finished` | `run_completed`, `run_failed`, `run_cancelled`, `all_known_tasks_completed`, `task_…` |
 

@@ -149,8 +149,9 @@ and 100 separate reporters into one run, lost no events.
 - Sync reaches this computer, or servers named at build time.
 - Local history has no retention limit yet; that comes with M6. It can be exported and deleted.
 
-## M5 — Dashboard and developer experience · dashboard and live API done
-SDK integrations and the developer guide are a separate part of M5. Use, design and measurements: [`dashboard.md`](dashboard.md), ADR 0007.
+## M5 — Dashboard and developer experience · done
+Dashboard and live API: [`dashboard.md`](dashboard.md), ADR 0007. OpenTelemetry mapper, OpenAI Agents SDK processor, examples and
+[`developer-guide.md`](developer-guide.md): ADR 0008, tested with a local fake model only; no real provider model was called.
 
 | point | evidence |
 |---|---|
