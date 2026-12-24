@@ -1,4 +1,4 @@
-.PHONY: setup lint typecheck test check migrate serve demo forecast-demo sdk-quickstart openapi up down \
+.PHONY: setup lint typecheck test check web-setup web-check migrate serve demo forecast-demo sdk-quickstart openapi up down \
 	five-agents five-agents-simulated workflow-load-smoke \
 	data-sources data-fixtures data-import-fixtures attribution
 
@@ -17,6 +17,10 @@ typecheck:
 test:
 	$(RUN) pytest
 check: lint typecheck test
+web-setup:  ## install the TypeScript workspace (extension, on-device predictor)
+	npm ci
+web-check:
+	npm run lint && npm run typecheck && npm run build && npm test
 migrate:
 	$(RUN) eta-api migrate
 serve:      ## dev server; set ETA_AUTH_MODE=local for keyless loopback use

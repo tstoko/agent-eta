@@ -1,0 +1,9 @@
+*
+!apps/
+!apps/**
+!packages/
+!packages/local_predictor/
+!packages/local_predictor/**
+**/dist
+**/node_modules
+*.md

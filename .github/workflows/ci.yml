@@ -56,6 +56,20 @@ jobs:
       - name: OpenAPI is up to date
         run: uv run eta-api openapi > /tmp/openapi.json && diff -u docs/openapi.json /tmp/openapi.json
 
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
   compose:
     runs-on: ubuntu-latest
     steps:
