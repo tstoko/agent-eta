@@ -11,6 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { LEGAL_FILES } from "../../../infra/release/notices.mjs";
 import { parseSyncOrigins } from "./manifest.mjs";
 import { checkPackage, unzip, zip } from "./package-lib.mjs";
 
@@ -66,6 +67,13 @@ const problems = checkPackage(files, {
   version,
   syncOrigins,
   bundled: first.bundled,
+  legal: new Map(
+    await Promise.all(
+      LEGAL_FILES.map(
+        async (name) => /** @type {const} */ ([name, await readFile(join(workspace, name))]),
+      ),
+    ),
+  ),
   localPaths: [workspace, homedir()],
 });
 if (problems.length > 0) fail(`The package is not fit for release:\n- ${problems.join("\n- ")}`);

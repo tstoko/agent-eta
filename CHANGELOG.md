@@ -39,6 +39,7 @@ The first release. Nothing has been tagged, published or deployed. What was meas
 - Container image and Compose file with PostgreSQL and an optional TLS proxy
   ([self-hosting guide](docs/self-hosting.md)).
 - A checked, reproducible extension package.
+- The Apache-2.0 licence and a `NOTICE`, carried by the packages, the extension, the dashboard and the image.
 
 ### Database migrations
 

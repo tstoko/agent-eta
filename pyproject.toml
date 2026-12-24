@@ -1,6 +1,7 @@
 [project]
 name = "agent-eta-workspace"
 version = "0.0.0"
+license = "Apache-2.0"
 description = "Universal AI ETA monorepo (development workspace root)"
 requires-python = ">=3.12"
 dependencies = [

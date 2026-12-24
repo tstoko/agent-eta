@@ -5,7 +5,7 @@
  * that a change there does not pass unnoticed.
  */
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
-import { NOTICES_FILE } from "../../../infra/release/notices.mjs";
+import { LEGAL_FILES, NOTICES_FILE } from "../../../infra/release/notices.mjs";
 
 /** 1980-01-01 00:00, the earliest time a zip can record. */
 const DOS_DATE = (1 << 5) | 1;
@@ -95,6 +95,7 @@ const FIXED_FILES = [
   "icons/48.png",
   "icons/128.png",
   NOTICES_FILE,
+  ...LEGAL_FILES,
 ];
 /** The popup is one script and one style sheet, named after their content. */
 const HASHED_FILES = [/^assets\/popup-[\w-]+\.js$/, /^assets\/popup-[\w-]+\.css$/];
@@ -152,6 +153,7 @@ const FORBIDDEN = [
  * @property {string} version of `package.json`
  * @property {readonly string[]} syncOrigins named in `ETA_SYNC_ORIGINS`
  * @property {readonly string[]} bundled third-party packages in the bundles
+ * @property {ReadonlyMap<string, Uint8Array>} legal the repository's licence and notice
  * @property {readonly string[]} localPaths directories of this machine
  */
 
@@ -160,7 +162,7 @@ const FORBIDDEN = [
  * @param {Expected} expected
  * @returns {string[]} what is wrong; empty if nothing is
  */
-export function checkPackage(files, { version, syncOrigins, bundled, localPaths }) {
+export function checkPackage(files, { version, syncOrigins, bundled, legal, localPaths }) {
   /** @type {string[]} */
   const problems = [];
   const names = [...files.keys()];
@@ -184,6 +186,13 @@ export function checkPackage(files, { version, syncOrigins, bundled, localPaths 
     }
     if (localPaths.some((path) => content.includes(path))) {
       problems.push(`${name} contains a local path of this machine`);
+    }
+  }
+
+  for (const [name, content] of legal) {
+    const found = files.get(name);
+    if (found !== undefined && !Buffer.from(found).equals(content)) {
+      problems.push(`${name} differs from the repository's`);
     }
   }
 

@@ -35,9 +35,10 @@ echo "ok  ready"
 page=$("${plain[@]}" --fail "$base/dashboard/")
 asset=$(grep -o '/dashboard/assets/[^"]*\.js' <<<"$page" | head -n 1)
 "${plain[@]}" --fail -o /dev/null "$base$asset" || fail "dashboard files"
-"${plain[@]}" --fail -o /dev/null "$base/dashboard/assets/THIRD_PARTY_NOTICES.txt" ||
-  fail "third-party notices"
-echo "ok  dashboard and its notices"
+for file in THIRD_PARTY_NOTICES.txt LICENSE NOTICE; do
+  "${plain[@]}" --fail -o /dev/null "$base/dashboard/assets/$file" || fail "dashboard's $file"
+done
+echo "ok  dashboard, its licence and notices"
 
 code=$("${plain[@]}" -o /dev/null -w '%{http_code}' "$base/v1/runs")
 [ "$code" = 401 ] || fail "a request without a key got $code instead of 401"

@@ -3,7 +3,7 @@
  * Licence texts of the third-party npm packages inside a built bundle. Minifying removes the
  * comments, and the MIT licence requires that the notice travels with every copy.
  */
-import { readFile, readdir } from "node:fs/promises";
+import { copyFile, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 export const NOTICES_FILE = "THIRD_PARTY_NOTICES.txt";
@@ -42,4 +42,15 @@ export async function noticesFor(names, root) {
   }
   const rule = `\n\n${"-".repeat(80)}\n\n`;
   return `This program includes the following third-party software.${rule}${sections.join(rule)}\n`;
+}
+
+/** The project's own licence and notice, which go wherever its built code goes. */
+export const LEGAL_FILES = ["LICENSE", "NOTICE"];
+
+/**
+ * @param {string} repository root of the repository
+ * @param {string} directory where the built files are
+ */
+export async function copyLegalFiles(repository, directory) {
+  for (const name of LEGAL_FILES) await copyFile(join(repository, name), join(directory, name));
 }

@@ -12,6 +12,10 @@ const out = mkdtempSync(join(tmpdir(), "agent-eta-package-test-"));
 const bundledFile = join(out, "bundled.json");
 let files: Map<string, Uint8Array>;
 let bundled: string[];
+const repository = join(root, "../..");
+const legal = new Map(
+  ["LICENSE", "NOTICE"].map((name) => [name, readFileSync(join(repository, name))] as const),
+);
 
 beforeAll(() => {
   execFileSync(
@@ -37,6 +41,7 @@ const problems = (changed: Map<string, Uint8Array>): string[] =>
     version,
     syncOrigins: [],
     bundled,
+    legal,
     localPaths: [root, process.env["HOME"] ?? root],
   });
 
@@ -141,6 +146,9 @@ describe("the checks", () => {
       () => withFile("THIRD_PARTY_NOTICES.txt", "react\n"),
       "third-party notices",
     ],
+    ["no licence", () => new Map([...files].filter(([n]) => n !== "LICENSE")), "LICENSE"],
+    ["an altered licence", () => appended("LICENSE", "and more"), "LICENSE differs"],
+    ["an altered notice", () => withFile("NOTICE", "Copyright someone else"), "NOTICE differs"],
   ])("refuse %s", (_, changed, expected) => {
     expect(problems(changed()).join("\n")).toContain(expected);
   });

@@ -35,6 +35,7 @@ not to begin until the backend passes.
    (M3 workflow DAG API), retention/export/delete endpoints (M6).
 9. **Licence.** `PRODUCT_SPEC.md` §11 proposes Apache-2.0 subject to a pre-release licensing review.
    No LICENSE file is committed until that decision is made; the GitHub repository is private.
+   *Decided on 2026-12-24: Apache-2.0, see [ADR 0010](0010-m6-release-and-packaging.md#licence).*
 
 ## Correction (2026-12-24)
 Decision 3 was not safe for several writers in one run: the run's events were read before its row was

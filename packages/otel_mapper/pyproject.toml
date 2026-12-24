@@ -1,6 +1,8 @@
 [project]
 name = "universal-eta-otel"
 version = "0.1.0"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 description = "Maps OpenTelemetry GenAI spans to Universal AI ETA events (metadata only)"
 readme = "README.md"
 requires-python = ">=3.12"

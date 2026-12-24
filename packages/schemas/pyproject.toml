@@ -1,6 +1,7 @@
 [project]
 name = "eta-schemas"
 version = "0.1.0"
+license = "Apache-2.0"
 description = "Canonical event schema (v1) for Universal AI ETA"
 requires-python = ">=3.12"
 dependencies = ["pydantic>=2.8"]

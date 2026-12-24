@@ -1,8 +1,8 @@
 # Contributing
 
-Thank you for looking. One thing to know first: **the repository has no licence yet**
-([comparison](docs/licence-options.md)), so the terms for contributions are not settled. Please talk to the owner before
-you invest work in a pull request.
+Thank you for looking. The project is [Apache-2.0](LICENSE), and what you contribute is under the same licence
+(section 5 of it) unless you say otherwise. Only contribute what you have the right to, and keep third-party material
+under its own licence, listed in [`NOTICE`](NOTICE).
 
 Security problems go [elsewhere](SECURITY.md), not into an issue.
 
@@ -61,7 +61,7 @@ They come from the [product specification](PRODUCT_SPEC.md) and [agent instructi
 | what the extension collects or sends | `CONSENT_VERSION` and the [privacy policy](docs/privacy-policy.md) |
 | the API | `make openapi` |
 | the database | a new Alembic migration with an upgrade and a downgrade |
-| a dependency | `make licences audit` |
+| a dependency | `make licences audit`; a licence that is not permissive needs a decision, see [`docs/licences.md`](docs/licences.md) |
 | a version number | [versioning](docs/versioning.md) and the [changelog](CHANGELOG.md) |
 
 A decision that someone could reasonably question gets a short record in [`docs/adr`](docs/adr).

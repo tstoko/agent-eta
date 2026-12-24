@@ -11,7 +11,12 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import react from "@vitejs/plugin-react";
 import { build } from "vite";
-import { NOTICES_FILE, noticesFor, packageOf } from "../../../infra/release/notices.mjs";
+import {
+  NOTICES_FILE,
+  copyLegalFiles,
+  noticesFor,
+  packageOf,
+} from "../../../infra/release/notices.mjs";
 import { createManifest, parseSyncOrigins } from "./manifest.mjs";
 
 // Always a production build: with NODE_ENV=development or test in the shell, React's development
@@ -95,6 +100,7 @@ const manifest = createManifest({
 await writeFile(resolve(outDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 const workspaceRoot = resolve(root, "../..");
 await writeFile(resolve(outDir, NOTICES_FILE), await noticesFor(bundled, workspaceRoot));
+await copyLegalFiles(workspaceRoot, outDir);
 if (values.modules) {
   await writeFile(resolve(values.modules), `${JSON.stringify([...bundled].sort())}\n`);
 }

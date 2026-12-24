@@ -1,6 +1,7 @@
 [project]
 name = "eta-data-pipeline"
 version = "0.1.0"
+license = "Apache-2.0"
 description = "Resumable metadata-only import, quality reports, training snapshots and evaluation runs"
 requires-python = ">=3.12"
 dependencies = ["eta-schemas", "eta-api", "eta-data-sources", "eta-evaluation"]

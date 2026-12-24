@@ -5,8 +5,8 @@ workflows took, and estimates the next one from comparable ones: a range and a f
 history". It works with any model that something can observe, and it only observes: it never starts, stops or changes
 anything.
 
-**Status: beta, not released.** Nothing is published to a store or package index, and no
-[licence](docs/licence-options.md) has been applied to the code yet.
+**Status: beta, not released.** Nothing is published to a store or package index. The code is
+[Apache-2.0](LICENSE); samples of public data in it keep their own licences ([NOTICE](NOTICE)).
 
 ## What works, and what does not
 
@@ -111,7 +111,7 @@ key with only the rights it needs. See the [security review](docs/security-revie
 |---|---|
 | Use it | [Browser extension](docs/extension.md) · [Dashboard](docs/dashboard.md) · [Developer guide](docs/developer-guide.md) · [SDK](packages/py_sdk/README.md) · [OpenTelemetry](packages/otel_mapper/README.md) |
 | Run it | [Self-hosting](docs/self-hosting.md) · [HTTP API](docs/openapi.json) · [Capabilities](docs/capabilities.md) |
-| Trust it | [Release notes](docs/releases/0.1.0-beta.md) · [Privacy policy](docs/privacy-policy.md) · [Security](SECURITY.md) · [Licences](docs/licences.md) |
+| Trust it | [Release notes](docs/releases/0.1.0-beta.md) · [Privacy policy](docs/privacy-policy.md) · [Security](SECURITY.md) · [Licence](LICENSE) · [Dependency licences](docs/licences.md) |
 | How it works | [Predictor](docs/predictor.md) · [Workflows](docs/workflow.md) · [Evaluations](docs/evaluations) · [Decisions](docs/adr) |
 | Change it | [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Versioning](docs/versioning.md) · [Milestone status](docs/STATUS.md) |
 | Specification | [Product](PRODUCT_SPEC.md) · [Technical](TECHNICAL_SPEC.md) · [Data ingestion](DATA_INGESTION.md) · [Milestones](MILESTONES.md) · [Agent instructions](AGENTS.md) |

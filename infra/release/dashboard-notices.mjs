@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Writes the licence texts of what the built dashboard contains next to its files:
+ * Writes the licence texts of what the built dashboard contains, and the project's own, next to its files:
  * `node infra/release/dashboard-notices.mjs apps/dashboard/dist`. They are served as
  * `/dashboard/assets/THIRD_PARTY_NOTICES.txt`.
  */
@@ -8,7 +8,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
-import { NOTICES_FILE, noticesFor } from "./notices.mjs";
+import { NOTICES_FILE, copyLegalFiles, noticesFor } from "./notices.mjs";
 
 const workspace = fileURLToPath(new URL("../..", import.meta.url));
 const [dist] = process.argv.slice(2);
@@ -26,3 +26,4 @@ for (const directory of waiting) {
   }
 }
 await writeFile(join(dist, "assets", NOTICES_FILE), await noticesFor(names, workspace));
+await copyLegalFiles(workspace, join(dist, "assets"));

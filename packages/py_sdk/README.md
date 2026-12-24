@@ -213,3 +213,7 @@ work, builds history and asks for a forecast. With a server running:
 ```bash
 make sdk-quickstart ARGS="--url http://127.0.0.1:8000"
 ```
+
+## Licence
+
+Apache-2.0; see `LICENSE` and `NOTICE` in this package.

@@ -48,7 +48,25 @@ the development machine has no Docker.
 
 13. `make audit` checks every package in both lock files, for all platforms, extras and development tools, and any
     finding fails CI. `pip-audit` is pinned.
-14. No `LICENSE` file. The choice is the owner's; [the options](../licence-options.md) are written down.
+14. The project is licensed under Apache-2.0 (below).
+
+## Licence
+
+**Apache-2.0**, chosen on 2026-12-24, copyright "The Agent ETA authors". `LICENSE` is the unmodified official text;
+`NOTICE` says what it does not cover. The owner was asked to choose between Apache-2.0 and AGPL-3.0 and left the choice
+to the project, which took the default that [the specification](../../PRODUCT_SPEC.md) proposes in section 11.
+
+- **Main trade-off:** others may host or ship modified versions without publishing their changes. AGPL-3.0 would have
+  required that of a hosted version, but some companies forbid it, and on the client libraries it could have reached the
+  programs of the people who instrument them.
+- **It can still be changed** before the first public release. A version once published stays available under
+  Apache-2.0.
+- Contributions are under the same licence unless their author says otherwise (section 5 of the licence), so a later
+  proprietary hosted service, which the specification plans, can use them.
+- The samples of public data in `tests/fixtures/sources` keep their own licences, CC BY 4.0 and Apache-2.0. The name is
+  not protected by any code licence.
+- No declared licence of a shipped dependency conflicts; see [the inventory](../licences.md), which also says what has
+  not been inspected. This is not legal advice.
 
 ## Consequences
 

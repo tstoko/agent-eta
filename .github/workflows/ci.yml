@@ -131,6 +131,10 @@ jobs:
         run: docker compose up --build -d --wait --wait-timeout 300
       - name: The API runs as an unprivileged user
         run: test "$(docker compose exec -T api id -u)" = 10001
+      - name: The image carries the licence and the notice
+        run: |
+          docker compose exec -T api cat /app/LICENSE | diff - LICENSE
+          docker compose exec -T api cat /app/NOTICE | diff - NOTICE
       - name: Use it, directly and through the proxy
         run: |
           key=$(docker compose exec -T api eta-api create-workspace wk_ci | python3 -c 'import json,sys; print(json.load(sys.stdin)["api_key"])')

@@ -40,6 +40,30 @@ BUNDLES = {
     "Dashboard (bundled JavaScript, inside the server image)": "apps/dashboard",
 }
 
+#: Licences a dependency may have and be shipped with this project without further thought.
+PERMISSIVE = frozenset(
+    {
+        "0BSD",
+        "Apache-2.0",
+        "BSD-2-Clause",
+        "BSD-3-Clause",
+        "CC0-1.0",
+        "ISC",
+        "MIT",
+        "MIT-0",
+        "PSF",
+        "PSF-2.0",
+        "Zlib",
+    }
+)
+
+#: Decided one by one, for the reasons in docs/licences.md. Anything else needs a decision.
+EXCEPTIONS = {
+    "certifi": "MPL-2.0",
+    "psycopg": "LGPL-3.0-only",
+    "psycopg-binary": "LGPL-3.0-only",
+}
+
 
 def locked_requirements(root: Path, selection: list[str]) -> dict[str, str]:
     command = ["uv", "export", "--frozen", "--no-dev", "--no-emit-workspace", "--no-hashes"]
@@ -88,6 +112,29 @@ def bundled_packages(root: Path, workspace: str) -> dict[str, tuple[str, str]]:
     rolldown = lock["node_modules/rolldown"]
     found["rolldown"] = (rolldown["version"], rolldown["license"])
     return found
+
+
+def acceptable(name: str, licence: str) -> bool:
+    """Every part of an ``AND`` must be allowed, and one choice of each ``OR``."""
+    expression = licence.split(" (")[0]
+    if EXCEPTIONS.get(name) == expression:
+        return True
+    return all(
+        any(choice in PERMISSIVE for choice in part.split(" OR "))
+        for part in expression.split(" AND ")
+    )
+
+
+def conflicts(root: Path = ROOT) -> list[str]:
+    """Shipped dependencies whose licence is neither permissive nor decided about."""
+    shipped: dict[str, str] = {}
+    for selection in PYTHON.values():
+        for name in locked_requirements(root, selection):
+            shipped[name] = python_licence(name)
+    for workspace in BUNDLES.values():
+        for name, (_, licence) in bundled_packages(root, workspace).items():
+            shipped[name] = licence
+    return [f"{n}: {found}" for n, found in sorted(shipped.items()) if not acceptable(n, found)]
 
 
 def _table(rows: list[tuple[str, str, str]]) -> str:
