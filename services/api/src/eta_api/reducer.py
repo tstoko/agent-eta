@@ -17,6 +17,8 @@ from eta_schemas import (
     TERMINAL_STATUSES,
     CanonicalEvent,
     EventType,
+    SourceConfidence,
+    SourceType,
     TaskStatus,
 )
 
@@ -36,9 +38,32 @@ _IDLE = frozenset({TaskStatus.WAITING, TaskStatus.BLOCKED})
 _START_EVENTS = frozenset({EventType.TASK_QUEUED, EventType.TASK_RETRYING, EventType.TASK_STARTED})
 #: Attributes usable as forecast features. Anything first reported later is ignored.
 _START_FEATURES = ("input_tokens", "input_bytes", "tool_name", "complexity_bucket")
-#: Bump when active/waiting time or start features are derived differently.
-TIMING_VERSION: Final = 1
+#: Bump when a derived task column is added or computed differently; ``eta-api migrate`` then
+#: rebuilds every stored task.
+TIMING_VERSION: Final = 2
 _NOT_YET_RUNNING = frozenset({TaskStatus.UNKNOWN, TaskStatus.PENDING, TaskStatus.RETRYING})
+
+#: Provenance of a dependency edge (DATA_INGESTION.md §7). Only ``DECLARED`` constrains schedules.
+DECLARED: Final = "declared"
+FRAMEWORK_TRACE: Final = "framework_trace"
+INFERRED: Final = "inferred_low_confidence"
+_STATING_SOURCES = frozenset(
+    {SourceType.SDK_INSTRUMENTED, SourceType.MANUAL, SourceType.BENCHMARK_RUN}
+)
+_STATED = frozenset({SourceConfidence.INSTRUMENTED, SourceConfidence.USER_SUPPLIED})
+
+
+def edge_provenance(ev: CanonicalEvent) -> str:
+    """Whether a dependency was stated by the instrumented code or a user, or only derived."""
+    if ev.source_confidence is SourceConfidence.INFERRED:
+        return INFERRED
+    if ev.source_confidence in _STATED:
+        return DECLARED
+    if ev.source_type in _STATING_SOURCES and (
+        ev.source_confidence is not SourceConfidence.OBSERVED
+    ):
+        return DECLARED
+    return FRAMEWORK_TRACE
 
 
 @dataclass
@@ -72,8 +97,15 @@ class TaskState:
     active_since: datetime | None = None
     idle_since: datetime | None = None
     start_features: dict[str, Any] = field(default_factory=dict)
-    upstream_task_ids: set[str] = field(default_factory=set)
+    #: Upstream task id -> provenance of the edge.
+    upstream: dict[str, str] = field(default_factory=dict)
+    task_key: str | None = None
+    resource_pool: str | None = None
     anomalies: list[str] = field(default_factory=list)
+
+    @property
+    def upstream_task_ids(self) -> set[str]:
+        return set(self.upstream)
 
     @property
     def active_duration_seconds(self) -> float | None:
@@ -112,6 +144,10 @@ def _take_metadata(state: TaskState, ev: CanonicalEvent) -> None:
             setattr(state, name, value)
     if ev.task_type is not None:
         state.task_type = ev.task_type.value
+    for name in ("task_key", "resource_pool"):
+        value = getattr(ev.attributes, name)
+        if value is not None:
+            setattr(state, name, value)
     state.source_type = ev.source_type.value
 
 
@@ -132,11 +168,13 @@ def reduce_task(task_id: str, run_id: str, events: Iterable[CanonicalEvent]) -> 
             upstream = ev.attributes.upstream_task_id
             assert upstream is not None  # guaranteed by schema validation
             if et is EventType.DEPENDENCY_ADDED:
-                state.upstream_task_ids.add(upstream)
+                provenance = edge_provenance(ev)
+                if state.upstream.get(upstream) != DECLARED:  # a statement is not weakened
+                    state.upstream[upstream] = provenance
                 if state.status is TaskStatus.UNKNOWN:
                     state.status = TaskStatus.PENDING
             else:
-                state.upstream_task_ids.discard(upstream)
+                state.upstream.pop(upstream, None)
             continue
 
         is_new_attempt = et is EventType.TASK_RETRYING or (
@@ -225,6 +263,8 @@ _RUN_TERMINAL = {TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED}
 
 
 def reduce_run(run_id: str, events: Iterable[CanonicalEvent]) -> RunState:
+    """Status and times depend only on run events, so ingestion passes just those and takes the
+    counts from the database (see ``ingest._run_state``)."""
     state = RunState(run_id=run_id)
     for ev in sort_events(events):
         state.event_count += 1

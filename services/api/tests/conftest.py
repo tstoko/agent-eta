@@ -24,7 +24,18 @@ from eta_api.models import Workspace
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-TABLES = ["predictions", "task_dependencies", "tasks", "runs", "events", "api_keys", "workspaces"]
+TABLES = [
+    "workflow_forecasts",
+    "workflow_graphs",
+    "workflows",
+    "predictions",
+    "task_dependencies",
+    "tasks",
+    "runs",
+    "events",
+    "api_keys",
+    "workspaces",
+]
 T0 = datetime(2026, 11, 16, 14, 0, tzinfo=UTC)
 
 

@@ -136,6 +136,8 @@ class EventAttributes(BaseModel):
     attempt: Annotated[int, Field(ge=1, le=1000)] | None = None
     resource_pool: Annotated[str, StringConstraints(max_length=200)] | None = None
     complexity_bucket: Literal["small", "medium", "large", "xlarge"] | None = None
+    #: Stable name of this step in its workflow's declared graph; the same in every run.
+    task_key: Identifier | None = None
     #: For dependency_added/removed: the upstream task that must finish first.
     upstream_task_id: Identifier | None = None
 
