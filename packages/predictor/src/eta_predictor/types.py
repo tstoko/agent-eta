@@ -10,7 +10,7 @@ from typing import Final, Literal
 
 from eta_predictor.distribution import DurationDistribution
 
-PREDICTOR_VERSION: Final = "0.1.0"
+PREDICTOR_VERSION: Final = "0.2.0"
 METHOD: Final = "similarity_survival_v1"
 
 Outcome = Literal["completed", "stopped", "open"]
@@ -42,7 +42,8 @@ class Observation:
     #: Non-negative magnitudes known at start (tokens, bytes); compared on a log scale.
     numeric: Mapping[str, float] = field(default_factory=dict)
     categorical: Mapping[str, str] = field(default_factory=dict)
-    #: Executions that belong together (same run or session) and are therefore not independent.
+    #: Run or session this execution belongs to. Executions of one group are related: they share
+    #: a machine, a project and a moment.
     group: str | None = None
 
 
@@ -60,9 +61,10 @@ class TaskContext:
     model_id: str | None = None
     numeric: Mapping[str, float] = field(default_factory=dict)
     categorical: Mapping[str, str] = field(default_factory=dict)
-    group: str | None = None
     #: Observation to ignore (the task itself).
     exclude_id: str | None = None
+    #: Run or session of this task; the most specific cohort is its own earlier executions.
+    group: str | None = None
 
 
 @dataclass(frozen=True)
@@ -74,7 +76,7 @@ class PredictorConfig:
     shrinkage_strength: float = 10.0
     min_effective_sample_size: float = 5.0
     #: Each cohort uses at most this many of its most recent observations.
-    max_cohort_size: int = 2000
+    max_cohort_size: int = 5000
     nearest_models: int = 3
     #: Completed executions a model needs before it can act as a measured neighbour.
     min_model_observations: int = 5
@@ -91,21 +93,6 @@ class PredictorConfig:
     min_numeric_scale: float = 0.25
     #: Enables the cross-source ``global`` level. Off: strata stay separate.
     pool_strata: bool = False
-    # --- experimental, see docs/evaluations/predictor_quality ---
-    #: Assumed correlation of executions in the same group when counting evidence.
-    group_correlation: float = 0.0
-    #: 0: rows count equally. 1: groups count equally.
-    group_balance: float = 0.0
-    #: Neighbours only once the task's own model has a measured speed.
-    nearest_needs_own_speed: bool = False
-    #: "rows" | "models" | "half": evidence of a neighbour cohort without a measured own speed.
-    nearest_evidence: str = "rows"
-    same_group_level: bool = False
-    #: Correlation used for the width of ranges only; ``range_scope`` is "new" or "all".
-    range_correlation: float = 0.0
-    range_scope: str = "new"
-    max_group_rows: int = 0
-    condition_first: bool = False
 
 
 @dataclass(frozen=True)
@@ -114,9 +101,11 @@ class LevelEvidence:
     n_completed: int
     n_stopped: int
     n_unfinished: int
-    effective_sample_size: float
-    #: Share of the pooled estimate before conditioning on elapsed time.
-    share: float
+    #: Of the completions that outlasted the elapsed time. Rows of one group are related, which
+    #: this does not discount; see ``Forecast.n_groups``.
+    effective_sample_size: float = 0.0
+    #: Share of the pooled estimate at this elapsed time.
+    share: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -133,6 +122,8 @@ class Forecast:
     n_completed: int
     n_stopped: int
     n_unfinished: int
+    #: Distinct known groups among the completions used; 0 when no group is known.
+    n_groups: int = 0
     nearest_models: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
     method: str = METHOD

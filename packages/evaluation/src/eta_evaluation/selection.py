@@ -28,7 +28,7 @@ from eta_predictor import (
 from numpy.typing import NDArray
 
 from eta_evaluation import QUANTILES, EvalRow, quantile
-from eta_evaluation.predictor_eval import _describe, _split, to_observation
+from eta_evaluation.predictor_eval import _describe, _split, to_observation, visible_quantiles
 
 SELECTION_VERSION: Final = "predictor-selection-1.0.0"
 #: Start of each test block and end of the last, as fractions of the training sessions.
@@ -84,27 +84,10 @@ class Results:
                 self.predicted.setdefault(name, []).append(values)
                 self.n_eff.setdefault(name, []).append(f.effective_sample_size)
             for name, by_key in (("ref_all", False), ("ref_key", True)):
-                self.predicted.setdefault(name, []).append(_reference(history, case, by_key))
-
-
-def _reference(history: History, case: Case, by_key: bool, min_n: int = 30) -> list[float]:
-    """Plain quantiles of every visible completed execution that outlasted the elapsed time: of
-    the same tool or model if at least ``min_n`` did, else of all, else none below five."""
-    c = case.context
-    assert c.target_type is not None and c.stratum is not None
-    visible = history.visible_at(c.as_of)
-    equal = {"target_type": c.target_type, "stratum": c.stratum}
-    scopes = [(equal, 5)]
-    if by_key and (c.task_category or c.model_id):
-        own = {"task_category": c.task_category} if c.task_category else {"model_id": c.model_id}
-        scopes.insert(0, ({**equal, **own}, min_n))  # type: ignore[dict-item]
-    for scope, needed in scopes:
-        rows = history.cohort(visible, None, **scope)
-        alive = history.duration[rows][history.completed[rows]]
-        alive = alive[alive > case.elapsed]
-        if len(alive) >= needed:
-            return [float(v) for v in np.quantile(alive, QUANTILES)]
-    return [math.nan] * len(QUANTILES)
+                plain = visible_quantiles(history, case.context, case.elapsed, by_key)
+                self.predicted.setdefault(name, []).append(
+                    [math.nan if plain is None else plain[q] for q in QUANTILES]
+                )
 
 
 # --- cases ----------------------------------------------------------------------------------------
@@ -364,7 +347,6 @@ def synthetic(results: Results, replicates: int = 150) -> None:
 
 
 def _synthetic_row(i: int, seconds: float, at: datetime, group: str) -> Observation:
-    extra = {"group": group} if "group" in Observation.__dataclass_fields__ else {}
     return Observation(
         observation_id=f"o{i:03d}",
         target_type="model_call",
@@ -374,7 +356,7 @@ def _synthetic_row(i: int, seconds: float, at: datetime, group: str) -> Observat
         stratum="synthetic",
         model_id="m",
         provider="p",
-        **extra,  # type: ignore[arg-type]
+        group=group,
     )
 
 

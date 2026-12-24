@@ -195,6 +195,32 @@ def _source_section(name: str, entry: dict[str, Any]) -> list[str]:
             for k, v in cp["predictor_vs"].items()
         ),
     )
+    lines += [
+        "### With up-to-date history",
+        "",
+        "The same rows, forecast from everything that had finished when they started, as in a live "
+        "workspace. `without_sessions` is the same forecast without knowing which session a row "
+        "belongs to; `frozen_history` is the forecast scored above; `*_visible` are plain "
+        "quantiles over the same up-to-date history, given that the task outlasted the elapsed "
+        "time.",
+    ]
+    live = entry["up_to_date"]
+    lines += _table(
+        ("checkpoint", *_METHOD_HEADER),
+        (
+            [f"{label} ({_n(cp['elapsed_seconds'])} s)", *_method_row(k, m)]
+            for label, cp in live.items()
+            for k, m in cp["methods"].items()
+        ),
+    )
+    lines += _table(
+        ("checkpoint", "against", *_VERSUS_HEADER),
+        (
+            [label, k, *_versus_row(v)]
+            for label, cp in live.items()
+            for k, v in cp["predictor_vs"].items()
+        ),
+    )
     lines += ["### Segments at task start (against `global_quantiles`)"]
     for dimension, values in entry["segments"].items():
         lines += _table(

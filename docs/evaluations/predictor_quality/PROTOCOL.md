@@ -101,3 +101,10 @@ refusals rise and long forecasts get worse. Added:
 **3. Before the confirmation round.** The finalists are `own`, `nearest_half`, and a cap of 5,000 or 20,000 on
 top of them. They are repeated with 1,000 instead of 400 rows per block (the 400 are among the 1,000), and
 the caps are judged against `own`, not against the old behaviour, so that they cannot borrow its gain.
+
+**4. Before the held-out run.** Chosen: `own`, `nearest_half` and a cap of 5,000, as predictor 0.2.0. The held-out
+evaluation of M2 is run once with it. That evaluation freezes history at the cutoff, so no scored task ever
+has earlier executions of its own session, and the main change cannot show. A section `up_to_date` is
+therefore added to it: the same scored rows, forecast from everything known at their start, compared with the
+same forecast without session information, with the frozen forecast, and with plain quantiles over
+the same history. It was specified before any held-out number of 0.2.0 was seen.

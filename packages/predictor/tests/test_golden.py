@@ -64,6 +64,7 @@ def test_golden_file_covers_every_outcome() -> None:
         "median_beyond_supported_history",
     }
     assert {c["expected"]["cohort_level"] for c in CASES} >= {
+        "same_group",
         "exact_model",
         "provider_task",
         "nearest_model",

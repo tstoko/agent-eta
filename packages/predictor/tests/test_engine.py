@@ -393,3 +393,56 @@ def test_remaining_quantiles_match_single_lookups() -> None:
     qs = (0.01, 0.2, 0.5, 0.8, 0.99)
     assert f.remaining(qs) == {q: f.distribution.remaining_quantile(q) for q in qs}
     assert f.remaining(qs)[0.99] is None
+
+
+# --- related executions (one run or session) ----------------------------------------------------
+
+
+def shares(f: Forecast) -> dict[str, float]:
+    return {lv.level: lv.share for lv in f.levels}
+
+
+def test_earlier_executions_of_the_same_run_lead() -> None:
+    others = many(200, lambda i: 100.0 + i % 9, start=100, group="run-0")
+    own = many(10, lambda i: 10.0 + i, group="run-1")
+    f = run(others + own, group="run-1")
+    assert f.cohort_level == "same_group" and median(f) < 30
+    assert median(run(others + own, group="run-2")) > 90
+    assert (f.n_groups, run(many(9, lambda i: 10.0 + i)).n_groups) == (2, 0)
+
+
+def test_unknown_group_is_never_a_match() -> None:
+    f = run(many(40, lambda i: 10.0 + i))
+    assert "same_group" not in shares(f)
+    assert "same_group" not in shares(run(many(40, lambda i: 10.0 + i, group="a")))
+
+
+def test_only_executions_that_lasted_longer_count_as_evidence() -> None:
+    """Two survivors of the run weigh as two, so they neither dominate nor block a forecast."""
+    others = many(200, lambda i: 20.0 + i, start=100, group="run-0")
+    own = many(50, lambda i: 10.0 + i * 0.1, group="run-1") + many(
+        2, lambda i: 500.0 + i, start=60, group="run-1"
+    )
+    history = others + own
+    assert shares(run(history, group="run-1"))["same_group"] > 0.8
+    late = run(history, group="run-1", elapsed_active_seconds=60.0)
+    assert late.distribution is not None
+    assert shares(late)["same_group"] == pytest.approx(2 / 12, rel=1e-3)
+    assert sum(shares(late).values()) == pytest.approx(1)
+    assert late.effective_sample_size >= CFG.min_effective_sample_size
+
+
+def test_neighbours_without_a_measured_speed_never_outweigh_broader_history() -> None:
+    size = {"input_tokens": 1000.0}
+    others = many(200, lambda i: 10.0 + i % 7, start=100, model_id="beta", numeric=size) + many(
+        200, lambda i: 90.0 + i % 7, start=400, model_id="gamma", numeric={"input_tokens": 1e5}
+    )
+    unseen: dict[str, Any] = {"model_id": "new", "provider": None, "numeric": size}
+    config = replace(CFG, nearest_models=1)
+    for elapsed in (0.0, 12.5):
+        f = run(others, config, **unseen, elapsed_active_seconds=elapsed)
+        assert f.nearest_models == ("beta",)
+        assert shares(f)["nearest_model"] == pytest.approx(0.5)
+    own = many(5, lambda i: 11.0 + i, model_id="new", numeric=size)
+    known = shares(run(others + own, config, **unseen))
+    assert known["nearest_model"] > 0.9 * (1 - known["exact_model"])

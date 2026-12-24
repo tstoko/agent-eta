@@ -43,6 +43,7 @@ def row(i: int, seconds: float, **kw: Any) -> dict[str, Any]:
         "model_id": "alpha-1",
         "numeric": {},
         "categorical": {},
+        "group": None,
         **kw,
     }
 
@@ -71,6 +72,7 @@ def case(
             "numeric": {},
             "categorical": {},
             "exclude_id": None,
+            "group": None,
             **context,
         },
         "quantiles": quantiles or QUANTILES,
@@ -95,6 +97,7 @@ def varied(seed: int, n: int) -> list[dict[str, Any]]:
             model_id=rng.choice([None, "alpha-1", "beta", "gamma"]),
             numeric={"input_tokens": rng.randint(10, 200_000)} if rng.random() < 0.7 else {},
             categorical={"harness": rng.choice(["x", "y"])} if rng.random() < 0.5 else {},
+            group=rng.choice([None, "s1", "s2", "s3"]),
         )
         for i in range(n)
     ]
@@ -108,6 +111,7 @@ def cases() -> list[dict[str, Any]]:
         *ramp(8, 10, 1, model_id="small", provider="p1", numeric={"input_tokens": 900}),
         *ramp(8, 300, 10, 20, model_id="big", provider="p2", numeric={"input_tokens": 90_000}),
     ]
+    session = ramp(8, 10, 1, group="run-1") + ramp(60, 100, 2, 20, group="run-0")
     return [
         case(
             "equal_weights_hand_computed",
@@ -207,6 +211,60 @@ def cases() -> list[dict[str, Any]]:
             provider="p9",
         ),
         case(
+            "unseen_model_nearest_while_running",
+            "The limit on neighbours without a measured speed also holds after conditioning.",
+            two_models,
+            config={"nearest_models": 1},
+            model_id="new",
+            provider="p9",
+            numeric=tokens,
+            elapsed_active_seconds=12.5,
+        ),
+        case(
+            "same_group_leads",
+            "Eight earlier executions of the same run outweigh sixty slower ones.",
+            session,
+            group="run-1",
+        ),
+        case(
+            "same_group_other_category",
+            "The run's executions of another category do not count as its own cohort.",
+            ramp(8, 10, 1, group="run-1", task_category="code") + ramp(20, 100, 2, 20),
+            group="run-1",
+        ),
+        case(
+            "new_group",
+            "A run without earlier executions changes nothing.",
+            session,
+            group="run-2",
+        ),
+        case(
+            "unknown_group_is_no_group",
+            "Rows without a group are not the group of a task without one.",
+            session,
+        ),
+        case(
+            "group_partly_outlived",
+            "Two of the run's eight executions lasted longer: they count as two, not as eight.",
+            session,
+            group="run-1",
+            elapsed_active_seconds=15.5,
+        ),
+        case(
+            "group_outlived",
+            "Nothing in the run lasted this long: the broader cohorts decide.",
+            session,
+            group="run-1",
+            elapsed_active_seconds=40.0,
+        ),
+        case(
+            "group_with_open_executions_while_running",
+            "The unresolved tail of a cohort is conditioned with it.",
+            session + ramp(3, 30, 1, 90, group="run-1", outcome="open"),
+            group="run-1",
+            elapsed_active_seconds=13.5,
+        ),
+        case(
             "unseen_category",
             "Only the target-type cohort remains.",
             ramp(12),
@@ -303,10 +361,19 @@ def cases() -> list[dict[str, Any]]:
             categorical={"harness": "x"},
         ),
         case(
+            "mixed_random_grouped",
+            "Everything at once, with earlier executions of the same run.",
+            varied(3, 90),
+            numeric=tokens,
+            categorical={"harness": "x"},
+            group="s1",
+        ),
+        case(
             "mixed_random_running",
             "Everything at once, conditional.",
             varied(2, 90),
             numeric=tokens,
+            group="s2",
             categorical={"harness": "y"},
             elapsed_active_seconds=9.5,
         ),
