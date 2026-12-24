@@ -266,7 +266,7 @@ def _recompute(
             select(Task)
             .where(Task.workspace_id == workspace_id, Task.task_id.in_(task_ids))
             .order_by(Task.task_id)
-            .with_for_update()
+            .with_for_update(key_share=True)
         )
     }
     by_task = _load_events(session, workspace_id, Event.task_id, task_ids)
@@ -319,10 +319,22 @@ def _recompute(
                 )
             )
 
+    # Lock runs before reading their events: a batch that waited here must see what the other
+    # one committed. FOR NO KEY UPDATE, because inserting tasks holds a key-share lock on the run
+    # and two batches adding tasks to one run would deadlock on a full FOR UPDATE.
+    runs = {
+        r.run_id: r
+        for r in session.scalars(
+            select(Run)
+            .where(Run.workspace_id == workspace_id, Run.run_id.in_(run_ids))
+            .order_by(Run.run_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    }
     by_run = _load_events(session, workspace_id, Event.run_id, run_ids)
     for run_id in run_ids:
-        run = session.get(Run, (workspace_id, run_id), with_for_update=True)
-        assert run is not None
+        run = runs[run_id]
         rs = reduce_run(run_id, by_run[run_id])
         run.workflow_id = rs.workflow_id
         run.status = rs.status
