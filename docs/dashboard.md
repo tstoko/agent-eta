@@ -1,7 +1,8 @@
 # Dashboard and live API
 
 Shows what is stored in one workspace: running and finished tasks, workflows with expected start and finish times, why a
-forecast changed, and how good earlier estimates were. It only reads and asks for forecasts; it never controls an agent.
+forecast changed, and how good earlier estimates were. It never controls an agent. With an `admin` key it can also export and
+delete data.
 
 ## Start it
 
@@ -74,6 +75,45 @@ The event schema has no unknown ending. The browser extension reports one as `ta
 | History for others | Kept, as an open (right-censored) execution that lasted **at least** until it was last seen. Not a completion, not a failure |
 | Calibration | Never scored. Its forecasts are counted under `still_open` |
 
+## Data and privacy
+
+The page **Data & privacy** shows how much is stored, and what each key may do. With the scope `admin` it also offers:
+
+| | |
+|---|---|
+| **Take it along** | Downloads [everything stored](export-format.md), and checks that the file is complete |
+| **Delete a run** | Shows the run first, then asks. A run's own page links here |
+| **How long it is kept** | Runs and forecasts have separate periods. Before saving it says what would be deleted |
+| **Use outside of this workspace** | Permission for a later version. Off by default; nothing uses it now |
+
+![Data and privacy](images/dashboard/data-light.png)
+
+Without `admin` the page says what is missing instead of offering it. A key without `read` sees only this page.
+
+### Keys
+
+```bash
+uv run eta-api keys create my-workspace --label laptop --scopes read,admin --expires-days 30
+```
+
+`ingest` sends events and declares workflows, `read` sees everything except settings, `admin` exports, deletes and changes settings. The
+default is `ingest,read`. `keys list` shows label, scopes, state and the hour of the last use; `keys revoke <id>` ends a key.
+Local mode has no keys and allows everything on this computer.
+
+### What deleting does
+
+- A deleted run does not come back: events that arrive for it later are answered with `conflict` and counted in `discarded`.
+- Forecasts of other runs that name one of its tasks go as well. Later forecasts do not use it.
+- Open pages reload and no longer show it. Exports and backups are not affected.
+- `uv run eta-api workspace delete <id>` removes a workspace with everything in it, after its id was typed. In local mode, restart the
+  server afterwards.
+
+### Retention
+
+The default is to keep everything. The server checks every hour (`ETA_RETENTION_INTERVAL_SECONDS`; 0 switches it off), one process
+at a time. `uv run eta-api retention run --dry-run` says what would go, and without `--dry-run` it goes. A run counts from the last event the
+server received. **Runs that are still open are never deleted**, which includes those of agents that crashed.
+
 ## Live updates
 
 `GET /v1/stream` sends server-sent events, for the whole workspace or one `workflow_id`, `run_id` or `task_id`:
@@ -81,12 +121,12 @@ The event schema has no unknown ending. The browser extension reports one as `ta
 | event | data |
 |---|---|
 | `ready` | `seq`, `resumed`, `heartbeat_seconds`. If `resumed` is false, load everything again |
-| `change` | `seq` and the runs, tasks and workflows that changed, in their **present** state. `truncated`: too many to name |
+| `change` | `seq` and the runs, tasks and workflows that changed, in their **present** state. `truncated`: too many to name, or something was deleted; load everything again |
 | `heartbeat` | Server time, every 15 s |
 | `closing` | `reason`: `key_revoked`, `server_shutdown`, `database_unavailable`, `workspace_removed` |
 
 Send the last `id` as `Last-Event-ID` to go on after an interruption; it works however long ago that was. What happens within
-half a second is combined into one message. A stream ends within about 5 seconds after its key was revoked.
+half a second is combined into one message. A stream ends within about 5 seconds after its key was revoked or expired.
 
 **Without a stream:** `GET /v1/changes?since=<seq>` has the same content. The dashboard does this every 5 s when no stream can be
 opened, for example behind a proxy that holds answers back.
@@ -119,6 +159,9 @@ anything new is reported in the workspace, so an abandoned task does not collect
 | `ETA_STREAM_KEY_CHECK_SECONDS` | 5 | |
 | `ETA_STREAM_MAX_CONNECTIONS` | 500 | Per process; more get 503 |
 | `ETA_STREAM_MAX_PER_WORKSPACE` | 200 | The same for one workspace |
+| `ETA_RATE_LIMIT_PER_MINUTE` | 1200 | Requests per key and process; 0 for none. More get 429 |
+| `ETA_AUTH_FAILURES_PER_MINUTE` | 30 | Failed attempts per client address and process |
+| `ETA_RETENTION_INTERVAL_SECONDS` | 3600 | How often old data is looked for |
 | `ETA_DASHBOARD_DIR` | `apps/dashboard/dist` | |
 
 A reverse proxy must not buffer `/v1/stream` (the header `X-Accel-Buffering: no` tells nginx) and needs a read timeout above
@@ -145,7 +188,7 @@ These are for events that come one at a time. Within half a second after a messa
 | Command | What it does |
 |---|---|
 | `make web-check` | Lint, types, build, unit tests: wording, ranges, graph layout on random graphs, reconnecting, polling |
-| `make dashboard-test` | Built dashboard in Chromium against a real `eta-api` per test: the demo above, browser responses, server restart, no stream, wrong and revoked key, 32 steps by keyboard, every page at 380 px |
+| `make dashboard-test` | Built dashboard in Chromium against a real `eta-api` per test: the demo above, browser responses, server restart, no stream, wrong and revoked key, 32 steps by keyboard, every page at 380 px, export, deletion and retention |
 | `uv run pytest services/api` | Stream isolation, resuming, bursts, revoked keys, 60 idle streams; lists and shared forecasts |
 | `npm run screenshots -w @agent-eta/dashboard` | Renews the pictures |
 | `make stream-load`, `npm run measure -w @agent-eta/dashboard` | The numbers above |
@@ -160,5 +203,6 @@ The browser commands need `npx playwright install chromium --no-shell` once. The
 - An earlier attempt of a step is not drawn: only the current one is kept with its times.
 - A browser conversation has no observable end, so its run shows `No active task` rather than `Finished`.
 - Forecasts are only stored while somebody looks or asks, and calibration only knows those.
-- Snapshots have no retention limit yet; export, deletion and key management come with M6.
+- An export is held in the browser's memory until it is complete.
+- Keys are managed on the command line only.
 - A tab open in the background for 10 s closes its stream and catches up when shown again.

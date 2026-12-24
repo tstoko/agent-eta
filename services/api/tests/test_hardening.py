@@ -188,6 +188,12 @@ def test_a_wrong_content_length_does_not_help(db: Database) -> None:
     with make_client(db, max_request_bytes=1000) as c:
         r = c.post("/v1/events", content=b"x" * 1001, headers=h)
         assert r.status_code == 413 and r.headers["connection"] == "close"
+        for length in ("9" * 5000, "00001001"):
+            claimed = {**h, "Content-Length": length}
+            assert c.post("/v1/events", content=b"x", headers=claimed).status_code == 413
+        for length in ("\xb2", "-1", "x"):
+            claimed = {**h, "Content-Length": length.encode("latin-1")}  # type: ignore[dict-item]
+            assert c.post("/v1/events", content=b"x", headers=claimed).status_code in (400, 422)
 
 
 # --- what must not be seen -----------------------------------------------------------------------
@@ -330,6 +336,24 @@ def test_no_answer_is_broken_by_what_was_accepted(db: Database, client: TestClie
 JSON = {"Content-Type": "application/json"}
 
 
+def test_only_files_with_a_hash_in_their_name_are_kept_for_long(
+    db: Database, tmp_path: Path
+) -> None:
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "secret.txt").write_text("not served")
+    for name in ("index.html", "assets/index-DMqbUJ73.js", "assets/NOTICES.txt"):
+        (tmp_path / name).write_text("x")
+    with make_client(db, dashboard_dir=tmp_path) as c:
+        cache = {
+            name: c.get(f"/dashboard/assets/{name}").headers["cache-control"]
+            for name in ("index-DMqbUJ73.js", "NOTICES.txt")
+        }
+        assert "immutable" in cache["index-DMqbUJ73.js"] and cache["NOTICES.txt"] == "no-cache"
+        for path in ("assets/../secret.txt", "assets/%2e%2e/secret.txt", "assets//etc/passwd"):
+            r = c.get(f"/dashboard/{path}")
+            assert "not served" not in r.text and "root:" not in r.text
+
+
 def test_new_sqlite_folders_are_private(tmp_path: Path) -> None:
     database = Database(f"sqlite:///{tmp_path}/new/eta.db")
     database.engine.dispose()
@@ -346,7 +370,7 @@ def test_forecasts_of_one_workspace_do_not_stop_the_others(db: Database) -> None
     with make_client(db) as c:
         for h in (busy, other):
             c.post("/v1/events", json={"events": [ev("task_started", "t")]}, headers=h)
-        with ThreadPoolExecutor(60) as pool:
+        with ThreadPoolExecutor(70) as pool:  # 60 of these threads only wait for answers
             with ONE_AT_A_TIME:  # a long calculation
                 waiting = [
                     pool.submit(c.get, "/v1/tasks/t/forecast", headers=busy) for _ in range(60)
@@ -359,8 +383,40 @@ def test_forecasts_of_one_workspace_do_not_stop_the_others(db: Database) -> None
                 theirs = pool.submit(c.get, "/v1/tasks/t/forecast", headers=other)
                 time.sleep(0.2)
             assert theirs.result(20).status_code == 200
-            answers = [w.result(20) for w in waiting]
-        codes = {r.status_code for r in answers}
-        assert codes == {200, 429}
-        assert all(int(r.headers["retry-after"]) >= 1 for r in answers if r.status_code == 429)
-        assert c.get("/v1/tasks/t/forecast", headers=busy).status_code == 200
+            # They only had to wait.
+            assert {w.result(20).status_code for w in waiting} == {200}
+
+
+def test_places_for_slow_requests(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    from eta_api.limits import Places
+
+    monkeypatch.setattr(Places, "PATIENCE", 0.05)
+    monkeypatch.setattr(Places, "WAITING", 2)
+
+    async def check() -> None:
+        places = Places()
+        assert [await places.take("a") for _ in range(8)] == [True] * 8
+        assert await places.take("a") is False  # after waiting in vain
+        waiting = [asyncio.create_task(places.take("a")) for _ in range(2)]
+        await asyncio.sleep(0)
+        assert await places.take("a") is False  # at once: too many are waiting
+        assert await places.take("b") is True
+        waiting[0].cancel()
+        await asyncio.sleep(0)
+        places.give_back("a")
+        assert await waiting[1] is True
+        # All places together, and whoever came first gets the next one.
+        for name, n in (("b", 7), ("c", 8)):
+            assert [await places.take(name) for _ in range(n)] == [True] * n
+        first, second = (asyncio.create_task(places.take(w)) for w in ("d", "e"))
+        await asyncio.sleep(0)
+        places.give_back("c")
+        assert await first is True and await second is False
+        for name, n in (("a", 8), ("b", 8), ("c", 7), ("d", 1)):
+            for _ in range(n):
+                places.give_back(name)
+        assert not places._taken and not places._waiting
+
+    asyncio.run(check())

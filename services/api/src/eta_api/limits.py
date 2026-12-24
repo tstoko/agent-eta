@@ -3,6 +3,7 @@ allows the configured rate, so a strict overall limit belongs in the reverse pro
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import math
 import time
@@ -100,23 +101,55 @@ def client_network(host: str | None) -> str:
 
 
 class Places:
-    """How many slow requests may be under way, waiting ones included. Each occupies a worker
-    thread, and there are 40 for everything a process does, so without a limit the forecasts of
-    one workspace could keep everybody else out. Used on the event loop only."""
+    """How many slow requests may occupy a worker thread. There are 40 of those for everything a
+    process does, so without a limit the forecasts of one workspace could keep everybody else
+    out. The others wait here, where waiting costs nothing. Used on the event loop only."""
 
     TOTAL: Final = 24
     PER_WORKSPACE: Final = 8
+    #: Requests of one workspace that may wait, and for how many seconds.
+    WAITING: Final = 100
+    PATIENCE: Final = 10.0
 
     def __init__(self) -> None:
         self._taken: Counter[str] = Counter()
+        self._waiting: list[tuple[str, asyncio.Future[None]]] = []
 
-    def take(self, workspace_id: str) -> bool:
-        if self._taken.total() >= self.TOTAL or self._taken[workspace_id] >= self.PER_WORKSPACE:
+    def _free(self, workspace_id: str) -> bool:
+        return self._taken.total() < self.TOTAL and self._taken[workspace_id] < self.PER_WORKSPACE
+
+    async def take(self, workspace_id: str) -> bool:
+        """Wait for a place. False if there are too many waiting or it takes too long."""
+        ahead = sum(w == workspace_id for w, _ in self._waiting)
+        if not ahead and self._free(workspace_id):
+            self._taken[workspace_id] += 1
+            return True
+        if ahead >= self.WAITING:
             return False
-        self._taken[workspace_id] += 1
-        return True
+        given = asyncio.get_running_loop().create_future()
+        entry = (workspace_id, given)
+        self._waiting.append(entry)
+        try:
+            async with asyncio.timeout(self.PATIENCE):
+                await asyncio.shield(given)
+            return True
+        except TimeoutError:
+            return given.done()  # given in the very last moment
+        except asyncio.CancelledError:
+            if given.done():
+                self.give_back(workspace_id)
+            raise
+        finally:
+            if entry in self._waiting:
+                self._waiting.remove(entry)
 
     def give_back(self, workspace_id: str) -> None:
         self._taken[workspace_id] -= 1
         if self._taken[workspace_id] <= 0:
             del self._taken[workspace_id]
+        for entry in list(self._waiting):  # in the order of arrival
+            waiting, given = entry
+            if self._free(waiting):
+                self._taken[waiting] += 1
+                self._waiting.remove(entry)
+                given.set_result(None)

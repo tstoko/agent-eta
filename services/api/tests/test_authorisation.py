@@ -273,13 +273,19 @@ def test_local_mode(db: Database) -> None:
         for origin in fine:
             r = c.post("/v1/events", json=body, headers={"Origin": origin})
             assert r.status_code == 200, origin
-        for origin in ("https://evil.example", "http://127.0.0.1.evil.example", "null"):
+        for origin in (
+            "https://evil.example",
+            "http://127.0.0.1.evil.example",
+            "null",
+            "http://[",
+            "x",
+        ):
             r = c.post("/v1/events", json=body, headers={"Origin": origin})
             assert r.status_code == 403, origin
             assert c.delete("/v1/runs/run_01", headers={"Origin": origin}).status_code == 403
         for name in ("X-Forwarded-For", "Forwarded", "X-Real-IP", "Via"):
             assert c.get("/v1/runs", headers={name: "127.0.0.1"}).status_code == 403
-        for host in ("evil.example", "127.0.0.1.evil.example"):
+        for host in ("evil.example", "127.0.0.1.evil.example", "[::1", "a@b@c", ""):
             assert c.get("/v1/runs", headers={"Host": host}).status_code == 403
     with make_client(db, "local", host="10.0.0.8") as c:
         assert c.get("/v1/session").status_code == 403

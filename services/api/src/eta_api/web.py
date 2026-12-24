@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 import time
 from collections.abc import Callable, Mapping
@@ -118,8 +119,11 @@ class HttpGuard:
 
         failure: BaseException | None = None
         try:
-            length = Headers(scope=scope).get("content-length", "")
-            if length.isdigit() and int(length) > self.max_request_bytes:
+            length = Headers(scope=scope).get("content-length", "").lstrip("0")
+            digits = len(str(self.max_request_bytes))
+            if len(length) > digits or (
+                length.isdecimal() and int(length) > self.max_request_bytes
+            ):
                 await refuse(413, self._too_large)
                 return
             if "\0" in scope["path"] or b"%00" in scope.get("query_string", b""):
@@ -210,8 +214,9 @@ def mount_dashboard(app: FastAPI, configured: Path | None) -> None:
             file = (folder / path).resolve()
             if not file.is_relative_to(folder / "assets") or not file.is_file():
                 return Response(status_code=404, headers=_PAGE_HEADERS)
-            # Their names contain a hash of the content.
-            cache = "public, max-age=31536000, immutable"
+            # A name with a hash of the content never means another content.
+            hashed = re.search(r"-[A-Za-z0-9_-]{8}\.\w+$", file.name)
+            cache = "public, max-age=31536000, immutable" if hashed else "no-cache"
             return FileResponse(file, headers={**_PAGE_HEADERS, "Cache-Control": cache})
         return FileResponse(
             folder / "index.html", headers={**_PAGE_HEADERS, "Cache-Control": "no-cache"}

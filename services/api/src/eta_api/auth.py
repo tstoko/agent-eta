@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import secrets
 from collections.abc import AsyncIterator, Collection, Iterable
 from dataclasses import dataclass
@@ -35,6 +36,10 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 _BEARER: Final = {"WWW-Authenticate": "Bearer"}
 #: Set by reverse proxies. Behind one, every client seems to be on this computer.
 _FORWARDED: Final = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "via")
+
+
+#: ``chrome-extension://``, ``moz-extension://`` and the like.
+_EXTENSION: Final = re.compile(r"[a-z]+(-[a-z]+)*-extension://")
 
 
 class Scope(StrEnum):
@@ -119,6 +124,13 @@ def _too_many(seconds: int, why: str) -> HTTPException:
     )
 
 
+def _host_of(url: str) -> str | None:
+    try:
+        return urlsplit(url).hostname
+    except ValueError:
+        return None
+
+
 class Authenticator:
     """Decides who a request is from. Safe to use from several threads."""
 
@@ -148,15 +160,14 @@ class Authenticator:
             )
         # A web page whose name was made to resolve to this computer arrives from a loopback
         # address too, but it cannot choose its Host header.
-        if request.url.hostname not in LOOPBACK_HOSTS:
+        if _host_of(f"http://{request.headers.get('host', '')}") not in LOOPBACK_HOSTS:
             raise refuse("local auth mode only answers at localhost or a loopback address")
         # Any page can make a browser send requests here, although it cannot read the answers.
         # Browser extensions have addresses of another kind and need the user's permission.
         origin = request.headers.get("origin")
-        if origin is not None:
-            page = urlsplit(origin)
-            if page.scheme in ("http", "https", "") and page.hostname not in LOOPBACK_HOSTS:
-                raise refuse("local auth mode does not answer other websites")
+        known = origin is None or _EXTENSION.match(origin) or _host_of(origin) in LOOPBACK_HOSTS
+        if not known:
+            raise refuse("local auth mode does not answer other websites")
         return Principal(self._settings.local_workspace_id, "local", scopes=ALL_SCOPES)
 
     def _by_key(self, request: Request) -> Principal:
@@ -185,10 +196,11 @@ class Authenticator:
             self._known.add(digest)
             if seconds := self._requests.take(key.id):
                 raise _too_many(seconds, "too many requests with this key")
-            self._note_use(session, key, now)
-            return Principal(
+            principal = Principal(
                 key.workspace_id, "api_key", key.id, frozenset(map(Scope, key.scopes.split()))
             )
+            self._note_use(session, key, now)
+            return principal
 
     def _note_use(self, session: Session, key: ApiKey, now: datetime) -> None:
         """Remember the hour. At most one write per key, hour and process."""
@@ -230,8 +242,8 @@ async def slow_request(request: Request) -> AsyncIterator[None]:
     """Dependency of routes that calculate for long: takes one of a limited number of places."""
     places: Places = request.app.state.places
     workspace_id = request.state.principal.workspace_id
-    if not places.take(workspace_id):
-        raise _too_many(1, "too many calculations at once; try again in a moment")
+    if not await places.take(workspace_id):
+        raise _too_many(5, "too many calculations at once; try again in a moment")
     try:
         yield
     finally:
