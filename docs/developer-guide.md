@@ -31,7 +31,8 @@ With `ETA_AUTH_MODE=api_key` (the default) create a key with `eta-api create-wor
 
 <!-- check-after-merge -->
 Keys have scopes: give a client that only reports `ingest`, one that also asks for forecasts `read` as well, and keep
-`admin` to yourself. `eta-api keys create|list|revoke` manages them, optionally with an expiry.
+`admin` to yourself. `eta-api keys create <workspace> --scopes ingest` makes one; `keys list` and `keys revoke` manage
+them, and `--expires-days` limits a key's life.
 <!-- end check-after-merge -->
 
 ## 2. Install into your own project

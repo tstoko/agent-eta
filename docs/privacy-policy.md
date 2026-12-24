@@ -104,6 +104,8 @@ model name or custom attribute can contain anything you write there. Do not put 
 
 ### Logs
 
+<!-- check-after-merge: the data-control work may replace this access log with one without addresses and ids -->
+
 The web server writes an access log line per request with the client's network address, the method, the path including
 its parameters, and the status. Paths contain ids of runs, tasks and workflows. The lines go to the process's output;
 how long they are kept depends on how the server is run. Your reverse proxy keeps its own logs.
@@ -122,7 +124,8 @@ server then accepts only requests from the computer itself.
 <!-- check-after-merge: this whole section describes the data-control work of M6 -->
 
 - **Retention:** data is kept until it is deleted, or for as long as the workspace's retention setting says
-  (`GET` and `PUT /v1/settings/retention`; `eta-api retention run` applies it).
+  (`GET` and `PUT /v1/settings/retention`). The server deletes what is past it at regular intervals, hourly by default;
+  `eta-api retention run` does so at once.
 - **Export:** `GET /v1/export` gives the whole workspace.
 - **Delete one run:** `DELETE /v1/runs/{id}`. **Delete a workspace:** `eta-api workspace delete <id>`.
 - Copies in your backups remain until those backups are deleted.

@@ -45,9 +45,16 @@ The key is printed once and only its hash is stored. Put it where your clients c
 `ETA_API_KEY`, and type it into the dashboard at `http://127.0.0.1:8000/dashboard/`.
 
 <!-- check-after-merge: key commands and scopes of the data-control work -->
-Further keys are managed with `eta-api keys create`, `eta-api keys list` and `eta-api keys revoke`. A key has the
-scopes `ingest` (send events), `read` or `admin`, and can expire. Give each client its own key with the smallest
-scope it needs; see `eta-api keys create --help` inside the container.
+A key has scopes: `ingest` (send events), `read` (see runs and forecasts) and `admin` (delete, export, settings). The
+first key has `ingest` and `read`. Give each client its own key with only what it needs, and keep an `admin` key to
+yourself:
+
+```bash
+docker compose -f infra/docker-compose.yml exec api eta-api keys create wk_main --scopes admin --label me
+```
+
+`--expires-days` limits its life; `eta-api keys list` and `eta-api keys revoke <id>` show and end keys.
+<!-- end check-after-merge -->
 
 To check the whole path, with that key:
 
@@ -75,13 +82,17 @@ docker compose -f infra/docker-compose.yml --profile tls up --build -d
 To log the addresses of clients instead of the proxy's, set `ETA_FORWARDED_ALLOW_IPS=*` in `infra/.env`. The API then
 believes `X-Forwarded-For` from anyone who can reach port 8000, which in this file is only the proxy and programs on
 the machine itself. Leave it unset if other people can log in to the machine.
-<!-- check-after-merge: whether rate limits count per client address, key or process -->
+<!-- check-after-merge: the limit on failed logins -->
+The server limits failed logins per client address. Behind a proxy whose headers it does not believe, all clients share
+the proxy's address for that limit, which is a further reason to set this.
+<!-- end check-after-merge -->
 
 **With your own proxy**, it must:
 
 - pass `GET /v1/stream` through **without buffering**, and keep it open: the server sends a heartbeat every 15 s, so
   a read timeout of 60 s is enough. The answer carries `X-Accel-Buffering: no`, which nginx honours;
 - limit request bodies to about 4 MiB (the server only refuses larger ones that announce their length);
+  <!-- check-after-merge: the server may count chunked bodies too; then also correct infra/Caddyfile -->
 - terminate TLS, and pass the `Host` header.
 
 For nginx, not tested in this repository:
@@ -187,18 +198,24 @@ numbers of each release are in the changelog.
 | Alive | `GET /healthz` returns the version |
 | Ready (database reachable, with its tables) | `GET /readyz`: 200, or 503 with the error's name |
 | Container health | `docker compose ... ps`; the image checks `/readyz` every 15 s |
-| Logs | `docker compose ... logs api`: one access line per request, with client address and path. Limit their size in Docker's logging settings |
+| Logs <!-- check-after-merge: the format of the access log --> | `docker compose ... logs api`: one access line per request, with client address and path. Limit their size in Docker's logging settings |
 | Database size | `docker compose ... exec postgres psql -U eta -c "select pg_size_pretty(pg_database_size('eta'))"` |
 
 There is no metrics endpoint. Alert on `/readyz`, on 5xx lines, and on free disk space.
 
 ## Keeping data small
 
-<!-- check-after-merge: retention -->
-Events and forecasts are kept until deleted. Set a retention period per workspace with `PUT /v1/settings/retention`
-and apply it regularly, for example from cron:
-`docker compose -f infra/docker-compose.yml exec -T api eta-api retention run`. See `--help` for its options.
-`DELETE /v1/runs/{id}` removes one run, `eta-api workspace delete <id>` a workspace.
+<!-- check-after-merge: retention and deletion -->
+Events and forecasts are kept until deleted. A retention period is set per workspace with an `admin` key, through
+`PUT /v1/settings/retention` or the dashboard. The server applies it by itself, hourly unless
+`ETA_RETENTION_INTERVAL_SECONDS` says otherwise. To apply it at once, or see what would go:
+
+```bash
+docker compose -f infra/docker-compose.yml exec api eta-api retention run --dry-run
+```
+
+`DELETE /v1/runs/{id}` removes one run, `eta-api workspace delete <id>` a whole workspace.
+<!-- end check-after-merge -->
 
 ## Size of the machine
 
@@ -230,7 +247,7 @@ cores and 4 GB is a guess that leaves room for a small team, not a measurement.
 | 401 `missing bearer API key` or `invalid API key` | No key, a mistyped one, or a revoked or expired one |
 | 403 `local auth mode only accepts loopback clients` | `ETA_AUTH_MODE=local` cannot be used from another machine or container; use `api_key` |
 | 413 | A request above 4 MiB; send smaller batches (at most 1,000 events) |
-| 429 | Too many requests for one process; slow down or retry later <!-- check-after-merge --> |
+| 429 | Too many requests with one key, or too many failed logins; `Retry-After` says how long to wait (`ETA_RATE_LIMIT_PER_MINUTE`) <!-- check-after-merge --> |
 | 503 from `/readyz` | The database is not reachable or was never migrated; the reason names the error |
 | 503 `The dashboard has not been built` | `ETA_DASHBOARD_DIR` does not point to a built dashboard; the image has one |
 | Dashboard updates only every few seconds | A proxy buffers `/v1/stream` |
