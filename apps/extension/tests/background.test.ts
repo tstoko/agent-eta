@@ -165,6 +165,23 @@ describe("storage across restarts of the worker", () => {
     await browser.worker.page({ type: "page/open", pageId: "page-1", key: KEY, runId: null }, TAB);
     expect(await dump(browser.factory)).not.toContain(KEY);
   });
+
+  test("the same conversation is stored differently in every installation", async () => {
+    const hashes = await Promise.all(
+      [new Browser(), new Browser()].map(async ({ worker, factory }) => {
+        await worker.page({ type: "page/open", pageId: "p", key: KEY, runId: null }, TAB);
+        // The salt is stored next to it; compare the key of the link itself.
+        const db = await new Promise<IDBDatabase>((resolve) => {
+          const request = factory.open("agent-eta");
+          request.onsuccess = () => resolve(request.result);
+        });
+        const request = db.transaction("conversations").objectStore("conversations").getAllKeys();
+        return new Promise((resolve) => (request.onsuccess = () => resolve(request.result[0])));
+      }),
+    );
+    expect(hashes[0]).toMatch(/^[0-9a-f]{64}$/);
+    expect(hashes[0]).not.toBe(hashes[1]);
+  });
 });
 
 describe("tasks that are left and found again", () => {

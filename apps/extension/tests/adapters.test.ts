@@ -182,6 +182,17 @@ describe.each(["chatgpt", "claude"] as const)("%s adapter on synthetic pages", (
     expect(tab.detached).toMatchObject([{ reason: "navigated_away" }]);
   });
 
+  test("a link followed from a running new chat leads to another conversation", async () => {
+    const tab = await new Tab(site).open();
+    await tab.send();
+    tab.click("nav a");
+    tab.goto(paths.two); // never opened before, so only the click tells
+    tab.page.load(1);
+    await tab.wait(5);
+    expect(tab.types).toEqual(["task_started:running"]);
+    expect(tab.opened.at(-1)).toEqual({ key: "bbb", runId: null });
+  });
+
   test("stopped by the user", async () => {
     const tab = await new Tab(site).open();
     await tab.send();
@@ -222,7 +233,7 @@ describe.each(["chatgpt", "claude"] as const)("%s adapter on synthetic pages", (
     await tab.send();
     await tab.stream(3);
     tab.goto(paths.two);
-    await tab.wait(1); // the old conversation is still on screen
+    await tab.wait(3.5); // the old conversation is still on screen
     tab.page.load(4);
     await tab.wait(20);
     expect(tab.types).toEqual(["task_started:running"]);

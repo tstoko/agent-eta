@@ -16,14 +16,14 @@ for (const colors of ["light", "dark"] as const) {
     test.use({ colors });
 
     test("panel and popup", async ({ extension }) => {
-      const chat = await extension.open("https://chatgpt.com/");
+      const chat = await extension.open("https://chatgpt.com/?plain");
       await chat.page.setViewportSize(VIEW);
       await chat.send();
       await expect.poll(() => chat.headline()).toBe("Not enough comparable data yet");
       await shoot(chat, `panel-no-data-${colors}`);
       await chat.page.locator("#fake-main-button").click();
       await expect.poll(() => chat.headline()).toMatch(/^Stopped/);
-      for (let i = 0; i < 6; i += 1) await chat.send(1_800 + i * 300);
+      for (let i = 0; i < 6; i += 1) await chat.send(1_800 + (i % 3) * 900);
       await shoot(chat, `panel-finished-${colors}`);
       await chat.send();
       await expect.poll(() => chat.headline()).toMatch(/^Likely/);
@@ -44,7 +44,7 @@ for (const colors of ["light", "dark"] as const) {
     });
 
     test("page not recognised", async ({ extension }) => {
-      const chat = await extension.open("https://claude.ai/new?drop=composer");
+      const chat = await extension.open("https://claude.ai/new?drop=composer&plain");
       await chat.page.setViewportSize(VIEW);
       await expect.poll(() => chat.headline(), { timeout: 20_000 }).toMatch(/not recognised$/);
       await chat.page.locator("[contenteditable]").press("Enter");

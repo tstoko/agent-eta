@@ -196,6 +196,29 @@ test("the worker can be stopped at any time", async ({ extension }) => {
   await expect.poll(() => statuses(extension)).toEqual(["completed"]);
 });
 
+test("turning a site off and on again works in an open page", async ({ extension }) => {
+  const chat = await extension.open(CHAT.chatgpt);
+  const [worker] = extension.context.serviceWorkers();
+  // What the worker does when the permission is withdrawn and given again.
+  await worker?.evaluate(async () => {
+    for (const { id = 0 } of await chrome.tabs.query({ url: "https://chatgpt.com/*" })) {
+      await chrome.tabs.sendMessage(id, { type: "stop", site: "chatgpt" }).catch(() => null);
+    }
+  });
+  await chat.send();
+  await chat.page.waitForTimeout(2_500);
+  expect((await chat.panel()).shown).toBe(false);
+  await chat.page.locator("#fake-main-button").click();
+  await worker?.evaluate(async () => {
+    for (const { id = 0 } of await chrome.tabs.query({ url: "https://chatgpt.com/*" })) {
+      await chrome.scripting.executeScript({ target: { tabId: id }, files: ["content.js"] });
+    }
+  });
+  await chat.page.waitForTimeout(1_500);
+  await chat.send(1_500);
+  expect(await statuses(extension)).toEqual(["completed"]);
+});
+
 test("the panel can be collapsed, hidden and reached with the keyboard", async ({ extension }) => {
   const chat = await extension.open(CHAT.claude);
   await chat.send();

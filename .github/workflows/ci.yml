@@ -70,6 +70,22 @@ jobs:
       - run: npm run build
       - run: npm test
 
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --all-packages --frozen
+      - run: npm ci
+      - run: npx playwright install --with-deps --no-shell chromium
+      - name: Extension in Chromium on synthetic pages, sync against a real API
+        run: make extension-test
+
   compose:
     runs-on: ubuntu-latest
     steps:

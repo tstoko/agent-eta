@@ -11,11 +11,20 @@ import { Overlay } from "./overlay.ts";
 
 const FORECAST_EVERY_MS = 10_000;
 const SEEN_EVERY_MS = 15_000;
+const LOOKUP_PATIENCE_MS = 3_000;
+/** The background worker may still be starting when the page is ready. */
+const HELLO_RETRY_MS = [1_000, 5_000, 15_000];
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 type WithoutPage<T> = T extends unknown ? Omit<T, "pageId"> : never;
 
 /** False once the extension was updated or removed while this page stayed open. */
 const connected = (): boolean => chrome.runtime?.id !== undefined;
+
+// The script can be injected twice: once registered, once into tabs that were already open.
+const once = Symbol.for("agent-eta/content");
+const scope = globalThis as unknown as Record<symbol, boolean | undefined>;
 
 class ContentScript {
   readonly #pageId = crypto.randomUUID();
@@ -25,6 +34,7 @@ class ContentScript {
   #settings: PageSettings = { panel: false, corner: "bottom-right" };
   #forecast: { taskId: string; askedAt: number; reply: ForecastReply | null } | null = null;
   #first: StoredForecast | null = null;
+  #stopped = false;
   #seenAt = 0;
   #health = "";
   /** What the user closed the panel for. */
@@ -39,7 +49,7 @@ class ContentScript {
       conversations: {
         open: async (key, runId) => {
           // A task left a moment ago must be stored before it can be found again.
-          await this.#outbox.settled();
+          await Promise.race([this.#outbox.settled(), wait(LOOKUP_PATIENCE_MS)]);
           return this.#ask({ type: "page/open", key, runId });
         },
       },
@@ -56,16 +66,38 @@ class ContentScript {
     this.#adapter.onEvent((event) => this.#push({ type: "page/events", events: [event] }));
     this.#adapter.onDetached((detached) => this.#push({ type: "page/detached", detached }));
     this.#adapter.onChange(() => this.#update());
-    chrome.runtime.onMessage.addListener((command: PageCommand, sender, reply) => {
-      if (sender.id === chrome.runtime.id) this.#obey(command, reply);
-    });
-    this.#settings = await this.#ask({ type: "page/hello" });
+    chrome.runtime.onMessage.addListener(this.#listen);
+    this.#settings = await this.#hello();
+    if (this.#stopped) return;
     await this.#adapter.start();
     // After the adapter's own listener, which has reported the open task by then.
     window.addEventListener("pagehide", () => this.#outbox.hurry(), { capture: true });
   }
 
+  async #hello(): Promise<PageSettings> {
+    for (const delay of HELLO_RETRY_MS) {
+      try {
+        return await this.#ask({ type: "page/hello" });
+      } catch {
+        await wait(delay);
+      }
+    }
+    return this.#ask({ type: "page/hello" });
+  }
+
+  readonly #listen = (
+    command: PageCommand,
+    sender: chrome.runtime.MessageSender,
+    reply: (value: unknown) => void,
+  ): void => {
+    if (sender.id === chrome.runtime.id) this.#obey(command, reply);
+  };
+
   async #stop(): Promise<void> {
+    this.#stopped = true;
+    // Allows a new start in this page if the site is turned on again.
+    scope[once] = false;
+    if (connected()) chrome.runtime.onMessage.removeListener(this.#listen);
     await this.#adapter.stop();
     this.#outbox.hurry();
     this.#overlay.remove();
@@ -203,11 +235,10 @@ class ContentScript {
   }
 }
 
-// The script can be injected twice: once registered, once into tabs that were already open.
-const once = Symbol.for("agent-eta/content");
-const scope = globalThis as unknown as Record<symbol, boolean | undefined>;
 const site = siteForOrigin(location.origin);
 if (site && window.top === window && !scope[once]) {
   scope[once] = true;
-  void new ContentScript(site).start();
+  new ContentScript(site).start().catch(() => {
+    scope[once] = false;
+  });
 }

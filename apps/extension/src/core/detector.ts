@@ -120,6 +120,8 @@ export interface DetectorOptions {
 
 /** Longest time a recognised gesture waits for the page to confirm it. */
 const CONFIRM_MS = 8_000;
+/** Without a new request on the page, a press explains a start only this soon after it. */
+const PRESS_MS = 2_000;
 /** An idle page must have been watched this long before a start without a gesture is dated. */
 const IDLE_WATCH_MS = 3_000;
 /** The in-progress sign flickers between phases; an ending must hold this long. */
@@ -185,6 +187,8 @@ export class LifecycleDetector {
   #modelLabel: string | null = null;
   #idleSince: number | null = null;
   #joinSince: number | null = null;
+  /** The answer in progress was deleted by the user and must not be recorded again. */
+  #ignoring = false;
   #submitAt: number | null = null;
   #resumeSince = 0;
   #resumeIdleSince: number | null = null;
@@ -234,6 +238,7 @@ export class LifecycleDetector {
 
   /** The user deleted the stored task: stop reporting it. */
   forget(): void {
+    this.#ignoring = this.#phase === "running" || this.#phase === "resuming";
     this.#task = null;
     this.#passive = false;
     this.#phase = "idle";
@@ -300,6 +305,7 @@ export class LifecycleDetector {
 
   #enter(signal: Extract<Signal, { kind: "enter" }>): void {
     this.#runId = signal.runId;
+    this.#ignoring = false;
     this.#visible = signal.visible;
     this.#visibleSince = signal.at;
     this.#baseline = { turn: 0, answers: 0, errors: 0 };
@@ -367,11 +373,13 @@ export class LifecycleDetector {
 
   #watch(at: number, reading: PageReading): void {
     if (!reading.inProgress) {
+      this.#ignoring = false;
       this.#idleSince ??= at;
       this.#joinSince = null;
       this.#remember(reading);
       return;
     }
+    if (this.#ignoring) return;
     if (this.#idleSince !== null && at - this.#idleSince >= IDLE_WATCH_MS) {
       this.#start(at, at, "observed_transition", reading);
       return;
@@ -391,7 +399,9 @@ export class LifecycleDetector {
     if (submitted === null) {
       this.#phase = "idle";
     } else if (reading.inProgress || reading.turn > this.#baseline.turn) {
-      this.#start(at, submitted, "user_gesture", reading);
+      const isItsEffect = reading.turn > this.#baseline.turn || at - submitted <= PRESS_MS;
+      if (isItsEffect) this.#start(at, submitted, "user_gesture", reading);
+      else this.#start(at, at, "observed_transition", reading);
       this.#observe(at, reading, true);
     } else if (at - submitted > CONFIRM_MS) {
       this.#submitAt = null;
@@ -429,6 +439,7 @@ export class LifecycleDetector {
 
   #start(at: number, startedAt: number | null, basis: StartBasis, reading: PageReading): void {
     this.#passive = false;
+    this.#ignoring = false;
     this.#phase = "running";
     this.#submitAt = null;
     this.#idleSince = null;
@@ -452,6 +463,9 @@ export class LifecycleDetector {
     if (reading.inProgress) {
       task.sawInProgress = true;
       task.endedCandidate = null;
+      // A retry removes the old message; the next one is new even if the number is the same.
+      const errors = Math.min(task.baseline.errors, reading.errors);
+      task.baseline = { ...task.baseline, errors };
       const live = this.#visible ? at - this.#visibleSince >= REPAINT_MS : activity;
       if (!live || task.interrupted) return;
       task.lastObservedAt = Math.max(task.lastObservedAt, at);

@@ -144,6 +144,15 @@ describe("a normal answer", () => {
     expect(lab.at(lab.last)).toBe(9);
   });
 
+  test("a press that only opened a menu does not date the start", () => {
+    lab.run(5);
+    lab.signal("submit");
+    lab.run(5);
+    lab.page({ inProgress: true, finishMarker: false });
+    expect(lab.at(lab.last)).toBe(10);
+    expect(lab.last.attributes.start_basis).toBe("observed_transition");
+  });
+
   test("an answer that is over before it was seen in progress still counts", () => {
     lab.run(5);
     lab.signal("submit");
@@ -233,6 +242,17 @@ describe("endings that are not a success", () => {
     lab.submitAndStart();
     lab.run(5, true);
     lab.page({ inProgress: false, finishMarker: false, errors: 1 });
+    lab.run(2);
+    expect(lab.types.at(-1)).toBe("task_failed:failed");
+  });
+
+  test("a second error after a retry counts, although the number of errors is the same", () => {
+    lab.page({ errors: 1, finishMarker: false });
+    lab.run(5);
+    lab.signal("submit");
+    lab.page({ inProgress: true, errors: 0 });
+    lab.run(5, true);
+    lab.page({ inProgress: false, errors: 1 });
     lab.run(2);
     expect(lab.types.at(-1)).toBe("task_failed:failed");
   });
@@ -548,9 +568,12 @@ describe("view", () => {
   test("dropping a deleted task forgets it", () => {
     lab.submitAndStart();
     lab.detector.forget();
+    lab.run(10, true);
     lab.finish();
     expect(lab.types).toEqual(["task_started:running"]);
     expect(lab.detector.view().task).toBeNull();
+    lab.submitAndStart();
+    expect(lab.types).toEqual(["task_started:running", "task_started:running"]);
   });
 });
 

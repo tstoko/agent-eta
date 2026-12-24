@@ -57,9 +57,12 @@ export function historyBasis(state: UiState): string {
   return `${timed} timed. Estimates come only from these, on this device.`;
 }
 
+/** Below this, the share says more about chance than about the estimates. */
+const ENOUGH_RANGES = 10;
+
 export function rangesText({ inside, total }: UiState["ranges"]): string | null {
-  if (total === 0) return null;
-  return `The first range contained the actual time in ${inside} of ${plural(total, "finished response")} (about 60% would be expected).`;
+  if (total < ENOUGH_RANGES) return null;
+  return `The first range, before rounding, contained the actual time in ${inside} of ${total} finished responses (about 60% would be expected).`;
 }
 
 const PROBLEMS: Readonly<Record<NonNullable<SyncStatus["problem"]>, string>> = {

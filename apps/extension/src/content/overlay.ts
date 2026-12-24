@@ -48,6 +48,7 @@ svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width:
 .collapsed { width: auto; max-width: min(340px, calc(100vw - 24px)); padding: 5px 8px 5px 12px; }
 .collapsed h2, .collapsed .lines, .collapsed .notes { display: none; }
 .collapsed .short { display: inline; }
+.collapsed [aria-expanded] svg { transform: rotate(180deg); }
 .short { display: none; flex: 1; min-width: 0; font-weight: 600; }
 .collapsed .time { flex: none; }
 .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -99,7 +100,7 @@ export class Overlay {
       said: make("div", "said"),
     };
     this.#parts.said.setAttribute("role", "status");
-    const fold = this.#button("Collapse Agent ETA", "M3 9.5 7 5.5l4 4");
+    const fold = this.#button("Collapse Agent ETA", "M3 5l4 4 4-4");
     fold.setAttribute("aria-expanded", "true");
     fold.addEventListener("click", () => {
       this.#collapsed = !this.#collapsed;

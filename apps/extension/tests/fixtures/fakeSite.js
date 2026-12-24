@@ -24,6 +24,7 @@ const [PROMPT, ANSWER, TITLE, EMAIL, ERROR, MESSAGE_ID] =
  * @property {"chatgpt" | "claude"} site
  * @property {string[]} [drop] signals the page no longer offers
  * @property {string} [model] text of the model control
+ * @property {boolean} [plain] neutral text instead of planted secrets, for pictures
  */
 
 export class FakeSite {
@@ -34,6 +35,14 @@ export class FakeSite {
     this.drop = new Set(options.drop ?? []);
     this.model =
       options.model ?? (options.site === "chatgpt" ? "ChatGPT 5.2 Thinking" : "Opus 5.6");
+    this.text = options.plain
+      ? {
+          prompt: "Synthetic request",
+          answer: "Synthetic answer",
+          title: "Synthetic chat",
+          email: "Account",
+        }
+      : { prompt: PROMPT, answer: ANSWER, title: TITLE, email: EMAIL };
     /** @type {Turn[]} */
     this.turns = [];
     this.generating = false;
@@ -66,7 +75,7 @@ export class FakeSite {
     turn.answer ??= { streaming: true, finished: false, chunks: 0, error: false };
     turn.answer.chunks += 1;
     const body = this.document.querySelector("[data-fake-answer-body]");
-    if (body) body.append(this.element("p", {}, `${ANSWER} chunk`));
+    if (body) body.append(this.element("p", {}, `${this.text.answer} chunk`));
     else this.render();
   }
   finish() {
@@ -106,8 +115,16 @@ export class FakeSite {
     return this.element(
       "nav",
       { "aria-label": "Chat history" },
-      this.element("a", { href: "/other", "aria-label": `Open ${TITLE}`, title: TITLE }, TITLE),
-      this.element("button", { "data-testid": `profile-${EMAIL}`, "aria-label": EMAIL }, EMAIL),
+      this.element(
+        "a",
+        { href: "/other", "aria-label": `Open ${this.text.title}`, title: this.text.title },
+        this.text.title,
+      ),
+      this.element(
+        "button",
+        { "data-testid": `profile-${this.text.email}`, "aria-label": this.text.email },
+        this.text.email,
+      ),
     );
   }
 
@@ -128,7 +145,7 @@ export class FakeSite {
               ...(chatgpt ? { id: "prompt-textarea" } : { "data-testid": "chat-input" }),
             }),
       },
-      `${PROMPT} draft`,
+      `${this.text.prompt} draft`,
     );
     const label = this.generating ? stop : send;
     const testid = this.generating ? "stop-button" : "send-button";
@@ -162,12 +179,13 @@ export class FakeSite {
     const main = this.element("main", {}, this.element("header", {}, this.modelControl()));
     this.turns.forEach(({ answer }, index) => {
       const last = index === this.turns.length - 1;
-      main.append(this.turn(index * 2 + 1, "user", this.element("div", {}, PROMPT)));
+      main.append(this.turn(index * 2 + 1, "user", this.element("div", {}, this.text.prompt)));
       if (!answer) return;
       const body = this.element("div", answer.streaming ? { class: "result-streaming" } : {});
       if (this.drop.has("streaming")) body.removeAttribute("class");
       if (last) body.setAttribute("data-fake-answer-body", "");
-      for (let i = 0; i < answer.chunks; i += 1) body.append(this.element("p", {}, ANSWER));
+      for (let i = 0; i < answer.chunks; i += 1)
+        body.append(this.element("p", {}, this.text.answer));
       const turn = this.turn(index * 2 + 2, "assistant", body);
       if (answer.finished && !this.drop.has("finished_controls")) {
         turn.append(
@@ -208,12 +226,15 @@ export class FakeSite {
     const turns = this.drop.has("turns");
     this.turns.forEach(({ answer }, index) => {
       const last = index === this.turns.length - 1;
-      main.append(this.element("div", turns ? {} : { "data-testid": "user-message" }, PROMPT));
+      main.append(
+        this.element("div", turns ? {} : { "data-testid": "user-message" }, this.text.prompt),
+      );
       if (!answer) return;
       const streaming = answer.streaming && !this.drop.has("streaming");
       const body = this.element("div", { class: turns ? "" : "font-claude-response" });
       if (last) body.setAttribute("data-fake-answer-body", "");
-      for (let i = 0; i < answer.chunks; i += 1) body.append(this.element("p", {}, ANSWER));
+      for (let i = 0; i < answer.chunks; i += 1)
+        body.append(this.element("p", {}, this.text.answer));
       const bare = turns || (this.drop.has("finished_controls") && !answer.streaming);
       const box = this.element("div", bare ? {} : { "data-is-streaming": String(streaming) }, body);
       if (answer.error) {
