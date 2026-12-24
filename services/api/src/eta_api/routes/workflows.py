@@ -18,7 +18,7 @@ from eta_api.api_models import (
     WorkflowList,
     WorkflowOut,
 )
-from eta_api.auth import Reader, Reporter
+from eta_api.auth import SLOW, Reader, Reporter
 from eta_api.config import Settings
 from eta_api.deps import FeedDep, get_now, get_session, settings_dep
 from eta_api.erasure import hold_runs
@@ -203,6 +203,7 @@ def get_workflow(
 
 @router.get(
     "/{workflow_id}/forecast",
+    dependencies=SLOW,
     response_model=WorkflowForecastOut,
     responses={**NOT_FOUND, 400: {"description": "Malformed quantiles"}},
 )

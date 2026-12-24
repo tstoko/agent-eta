@@ -22,7 +22,7 @@ from eta_api.api_models import (
     SharedTrainingOut,
     StoredData,
 )
-from eta_api.auth import Admin, Principal, Reader
+from eta_api.auth import SLOW, Admin, Principal, Reader
 from eta_api.config import Settings
 from eta_api.db import Database, utcnow
 from eta_api.deps import FeedDep, get_db, get_now, get_session, settings_dep
@@ -117,6 +117,7 @@ def get_export(
 
 @router.delete(
     "/runs/{run_id}",
+    dependencies=SLOW,
     response_model=DeletedRunOut,
     responses={404: {"description": "Run not found in this workspace"}},
 )

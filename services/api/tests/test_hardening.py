@@ -334,3 +334,33 @@ def test_new_sqlite_folders_are_private(tmp_path: Path) -> None:
     database = Database(f"sqlite:///{tmp_path}/new/eta.db")
     database.engine.dispose()
     assert (tmp_path / "new").stat().st_mode & 0o077 == 0
+
+
+def test_forecasts_of_one_workspace_do_not_stop_the_others(db: Database) -> None:
+    """Forecasts are computed one at a time. Those that wait must not take all worker threads."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from eta_api.forecasting import ONE_AT_A_TIME
+
+    busy, other = key_for(db, "wk_busy"), key_for(db, "wk_other")
+    with make_client(db) as c:
+        for h in (busy, other):
+            c.post("/v1/events", json={"events": [ev("task_started", "t")]}, headers=h)
+        with ThreadPoolExecutor(60) as pool:
+            with ONE_AT_A_TIME:  # a long calculation
+                waiting = [
+                    pool.submit(c.get, "/v1/tasks/t/forecast", headers=busy) for _ in range(60)
+                ]
+                time.sleep(0.5)
+                begun = time.monotonic()
+                for path in ("/v1/session", "/v1/runs", "/healthz"):
+                    assert pool.submit(c.get, path, headers=other).result(5).status_code == 200
+                assert time.monotonic() - begun < 2
+                theirs = pool.submit(c.get, "/v1/tasks/t/forecast", headers=other)
+                time.sleep(0.2)
+            assert theirs.result(20).status_code == 200
+            answers = [w.result(20) for w in waiting]
+        codes = {r.status_code for r in answers}
+        assert codes == {200, 429}
+        assert all(int(r.headers["retry-after"]) >= 1 for r in answers if r.status_code == 429)
+        assert c.get("/v1/tasks/t/forecast", headers=busy).status_code == 200

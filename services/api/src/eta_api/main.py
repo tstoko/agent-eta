@@ -22,6 +22,7 @@ from eta_api.changes import ChangeFeed
 from eta_api.config import Settings, get_settings
 from eta_api.db import Database
 from eta_api.export import ExportSlots
+from eta_api.limits import Places
 from eta_api.models import Workspace
 from eta_api.retention import RetentionSchedule
 from eta_api.routes import data, events, forecasts, health, reads, stream, workflows
@@ -135,6 +136,7 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
 
     app.state.feed = feed
     app.state.exports = ExportSlots()
+    app.state.places = Places()
     app.add_middleware(
         HttpGuard,
         max_request_bytes=settings.max_request_bytes,

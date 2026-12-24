@@ -15,7 +15,7 @@ from eta_api.api_models import (
     TaskForecastOut,
     TaskForecastRequest,
 )
-from eta_api.auth import Reader
+from eta_api.auth import SLOW, Reader
 from eta_api.config import Settings
 from eta_api.deps import get_now, get_session, settings_dep
 from eta_api.erasure import hold_runs
@@ -63,6 +63,7 @@ def parse_quantiles(
 
 @router.get(
     "/tasks/{task_id}/forecast",
+    dependencies=SLOW,
     response_model=TaskForecastOut,
     responses={
         400: {"description": "Malformed quantiles"},
@@ -96,6 +97,7 @@ def get_task_forecast(
 
 @router.post(
     "/tasks/forecasts",
+    dependencies=SLOW,
     response_model=TaskForecastBatch,
     responses={401: {"description": "Missing or invalid API key"}},
 )
@@ -166,7 +168,7 @@ def get_run_forecasts(
     return run_forecast_history(session, run, limit, offset, spread)
 
 
-@router.get("/metrics/calibration", response_model=CalibrationOut)
+@router.get("/metrics/calibration", response_model=CalibrationOut, dependencies=SLOW)
 def get_calibration(
     principal: Reader,
     session: SessionDep,

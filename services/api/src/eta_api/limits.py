@@ -6,7 +6,7 @@ from __future__ import annotations
 import ipaddress
 import math
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from threading import Lock
@@ -97,3 +97,26 @@ def client_network(host: str | None) -> str:
     if isinstance(address, ipaddress.IPv6Address):
         return str(ipaddress.ip_network((address, 64), strict=False))
     return str(address)
+
+
+class Places:
+    """How many slow requests may be under way, waiting ones included. Each occupies a worker
+    thread, and there are 40 for everything a process does, so without a limit the forecasts of
+    one workspace could keep everybody else out. Used on the event loop only."""
+
+    TOTAL: Final = 24
+    PER_WORKSPACE: Final = 8
+
+    def __init__(self) -> None:
+        self._taken: Counter[str] = Counter()
+
+    def take(self, workspace_id: str) -> bool:
+        if self._taken.total() >= self.TOTAL or self._taken[workspace_id] >= self.PER_WORKSPACE:
+            return False
+        self._taken[workspace_id] += 1
+        return True
+
+    def give_back(self, workspace_id: str) -> None:
+        self._taken[workspace_id] -= 1
+        if self._taken[workspace_id] <= 0:
+            del self._taken[workspace_id]

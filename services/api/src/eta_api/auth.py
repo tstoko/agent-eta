@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import secrets
-from collections.abc import Collection, Iterable
+from collections.abc import AsyncIterator, Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from eta_api.config import Settings
 from eta_api.db import Database, utcnow
-from eta_api.limits import RateLimit, Recent, client_network
+from eta_api.limits import Places, RateLimit, Recent, client_network
 from eta_api.models import ApiKey, Workspace
 
 log = logging.getLogger("eta_api.auth")
@@ -226,6 +226,19 @@ class Requires:
         return principal
 
 
+async def slow_request(request: Request) -> AsyncIterator[None]:
+    """Dependency of routes that calculate for long: takes one of a limited number of places."""
+    places: Places = request.app.state.places
+    workspace_id = request.state.principal.workspace_id
+    if not places.take(workspace_id):
+        raise _too_many(1, "too many calculations at once; try again in a moment")
+    try:
+        yield
+    finally:
+        places.give_back(workspace_id)
+
+
+SLOW: Final = [Depends(slow_request)]
 AnyKey = Annotated[Principal, Depends(Requires(None))]
 Reporter = Annotated[Principal, Depends(Requires(Scope.INGEST))]
 Reader = Annotated[Principal, Depends(Requires(Scope.READ))]
