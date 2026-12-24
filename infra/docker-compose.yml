@@ -14,7 +14,8 @@ services:
     # No port is published: only the API reaches the database.
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U eta -d eta"]
+      # Over TCP: while the database is being created, a temporary server answers on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U eta -d eta"]
       interval: 2s
       timeout: 5s
       retries: 30

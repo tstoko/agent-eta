@@ -24,7 +24,7 @@ COPY packages packages
 COPY services/api services/api
 RUN uv sync --frozen --no-dev --all-packages --no-cache
 
-# The image that runs: no build tool, an unprivileged user, and code that user cannot change.
+# The image that runs: without uv or Node, an unprivileged user, and code that user cannot change.
 FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 RUN useradd --system --uid 10001 --user-group --home-dir /app --shell /usr/sbin/nologin eta
 WORKDIR /app

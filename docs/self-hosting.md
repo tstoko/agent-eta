@@ -7,11 +7,12 @@ One server, PostgreSQL, the dashboard at `/dashboard/`, and HTTPS through a reve
 > [`infra/smoke-test.sh`](../infra/smoke-test.sh) directly and through the proxy, plus the backup and restore
 > commands. That job has not run yet either, because this work has not been pushed. What was run by hand, against a
 > local PostgreSQL 16.2 and the server without Docker: the smoke test, `pg_dump`, `pg_restore` and a migration
-> rollback.
+> rollback. The Dockerfile's build commands were also run without Docker, in an empty folder with only the files it
+> copies.
 
 ## What you need
 
-- A Linux machine with Docker Engine and Docker Compose v2, and `git`, `make` and `openssl`.
+- A Linux machine with Docker Engine and Docker Compose v2, and `git`, `make`, `openssl` and `curl`.
 - For HTTPS: a DNS name that points to the machine, and ports 80 and 443 reachable from the internet.
 
 ## Install
@@ -184,7 +185,7 @@ numbers of each release are in the changelog.
 | What | How |
 |---|---|
 | Alive | `GET /healthz` returns the version |
-| Ready (database reachable and migrated) | `GET /readyz`: 200, or 503 with the error's name |
+| Ready (database reachable, with its tables) | `GET /readyz`: 200, or 503 with the error's name |
 | Container health | `docker compose ... ps`; the image checks `/readyz` every 15 s |
 | Logs | `docker compose ... logs api`: one access line per request, with client address and path. Limit their size in Docker's logging settings |
 | Database size | `docker compose ... exec postgres psql -U eta -c "select pg_size_pretty(pg_database_size('eta'))"` |
@@ -230,7 +231,7 @@ cores and 4 GB is a guess that leaves room for a small team, not a measurement.
 | 403 `local auth mode only accepts loopback clients` | `ETA_AUTH_MODE=local` cannot be used from another machine or container; use `api_key` |
 | 413 | A request above 4 MiB; send smaller batches (at most 1,000 events) |
 | 429 | Too many requests for one process; slow down or retry later <!-- check-after-merge --> |
-| 503 from `/readyz` | The database is not reachable or not migrated; the reason names the error |
+| 503 from `/readyz` | The database is not reachable or was never migrated; the reason names the error |
 | 503 `The dashboard has not been built` | `ETA_DASHBOARD_DIR` does not point to a built dashboard; the image has one |
 | Dashboard updates only every few seconds | A proxy buffers `/v1/stream` |
 | `/docs` is not there | The interactive documentation is offered in local mode only <!-- check-after-merge --> |

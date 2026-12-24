@@ -28,7 +28,7 @@ the development machine has no Docker.
 ### Server deployment
 
 6. Base images are pinned by digest. The build tool is raised to the version that wrote the lock file.
-7. The image runs as UID 10001 and contains no build tool. Compose makes its file system read-only and drops all
+7. The image runs as UID 10001 and contains neither uv nor Node. Compose makes its file system read-only and drops all
    capabilities.
 8. No default database password: Compose refuses to start without one, and `make up` writes a random one once.
    PostgreSQL publishes no port, the API only on loopback.

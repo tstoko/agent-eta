@@ -134,6 +134,7 @@ jobs:
       - name: Use it, directly and through the proxy
         run: |
           key=$(docker compose exec -T api eta-api create-workspace wk_ci | python3 -c 'import json,sys; print(json.load(sys.stdin)["api_key"])')
+          echo "::add-mask::$key"
           echo "ETA_CI_KEY=$key" >> "$GITHUB_ENV"
           infra/smoke-test.sh http://127.0.0.1:8000 "$key"
           curl -ksf --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null https://localhost/readyz
