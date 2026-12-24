@@ -121,7 +121,7 @@ make extension-package
 ```
 
 It builds twice into empty directories, stops if the two differ, checks what is in the zip (only the expected files,
-no source maps, local paths or test code, exactly the permissions above, one version everywhere, third-party notices),
+no source maps, local paths or test code, exactly the permissions above, one version everywhere, the project's `LICENSE` and `NOTICE`, third-party notices),
 and writes `dist/release/agent-eta-extension-<version>.zip` with its SHA-256. The same source, lock file and Node
 version give the same bytes. It uploads nothing.
 
