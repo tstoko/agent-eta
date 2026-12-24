@@ -1,5 +1,8 @@
 # M2 predictor findings (2026-12-23)
 
+> These are the results of predictor 0.1.0. The questions left open here are answered in
+> [`../predictor_quality/FINDINGS.md`](../predictor_quality/FINDINGS.md), which led to 0.2.0.
+
 Hand-written notes on the generated reports: [`model_call`](model_call/README.md),
 [`tool_call`](tool_call/README.md), [`agent_session`](agent_session/README.md), each with a
 `results.json`. All numbers are measured on the pinned M1.5 imports. No accuracy target is set.

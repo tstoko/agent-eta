@@ -1,6 +1,6 @@
 # Inner comparisons
 
-Generated from the JSON files next to this one; the interpretation is in `../FINDINGS.md`, the scenarios and the rule in `../PROTOCOL.md`. Only sessions of the training period were used.
+Generated from the JSON files next to this one; the interpretation is in `../FINDINGS.md`, the scenarios and the rule in `../PROTOCOL.md`. Only sessions of the training period were used. Produced at commit `0bba48e`, which still has the rejected settings.
 
 Changes are relative to `base`, predictor 0.1.0, in percent of its loss, with 95% intervals; negative is better. **harm** marks a loss that is more than 1% worse with an interval above zero. `ref_*` are plain baselines, not candidates.
 
