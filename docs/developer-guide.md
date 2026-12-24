@@ -231,6 +231,13 @@ for task in get(f"/v1/runs/{run.id}")["tasks"]:
 
 The whole API is described in [`openapi.json`](openapi.json).
 
+### Making history that can be used
+
+A forecast uses the workspace's own earlier tasks with the same `task_type` and `source_type`; public data is never
+used. Over plain HTTP, give a task a `task_type`, a `task_started` event and a `task_completed` event. After
+`task_waiting` or `task_blocked`, send `task_started` again when work resumes. About five comparable completed tasks are
+needed for any estimate, and about nine for a P90.
+
 ## 7. What cannot be seen
 
 Each integration declares its limits in code (`CAPABILITIES`). The ones that can mislead:

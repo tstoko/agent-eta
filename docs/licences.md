@@ -4,7 +4,7 @@ What each distributable contains from other people, and under which licence. The
 files and each package's own metadata (`make licences`); a test fails when they are stale. This is an inventory, not
 legal advice.
 
-The project's own licence is [not decided](licence-options.md).
+No licence has been applied to the project's own code yet; see [the options](licence-options.md).
 
 ## Attributions and obligations
 

@@ -99,7 +99,7 @@ testpaths = [
   "examples/integrations",
 ]
 # Explicit src paths keep tests working even if editable-install .pth files are skipped
-# (macOS can flag them hidden; see README).
+# (macOS can flag them hidden; see CONTRIBUTING.md).
 pythonpath = [
   "packages/schemas/src",
   "packages/py_sdk/src",
