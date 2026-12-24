@@ -39,11 +39,13 @@ def load_rows(session: Session, snapshot_id: str) -> list[EvalRow]:
             DatasetRecord.provider,
             DatasetRecord.task_category,
             DatasetRecord.outcome,
+            DatasetRecord.actor_key,
         )
         .join(TrainingSnapshotRecord, TrainingSnapshotRecord.record_id == DatasetRecord.record_id)
         .where(TrainingSnapshotRecord.snapshot_id == snapshot_id)
     )
     rows = []
+    shared: dict[Any, Any] = {}  # one object per distinct value: most columns repeat endlessly
     for (
         rid,
         src,
@@ -57,6 +59,7 @@ def load_rows(session: Session, snapshot_id: str) -> list[EvalRow]:
         provider,
         category,
         outcome,
+        actor,
     ) in session.execute(stmt):
         feats = features or {}
         tokens = feats.get("input_tokens")
@@ -69,7 +72,7 @@ def load_rows(session: Session, snapshot_id: str) -> list[EvalRow]:
             EvalRow(
                 record_id=rid,
                 source_id=src,
-                group_key=group,
+                group_key=shared.setdefault(group, group),
                 reference_time=ref,
                 duration_seconds=float(dur),
                 model_id=model,
@@ -84,7 +87,8 @@ def load_rows(session: Session, snapshot_id: str) -> list[EvalRow]:
                     for k in NUMERIC_FEATURES
                     if isinstance(v := feats.get(k), int | float) and v >= 0
                 },
-                categorical=categorical,
+                categorical=shared.setdefault(tuple(categorical.items()), categorical),
+                actor_key=shared.setdefault(actor, actor),
             )
         )
     rows.sort(key=lambda r: (r.reference_time, r.record_id))

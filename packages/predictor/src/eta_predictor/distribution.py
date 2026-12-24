@@ -37,6 +37,21 @@ class ProductLimit:
     durations: Floats
     mass: Floats
     tail_mass: float
+    #: Similarity weight of each completion; the evidence behind the estimate.
+    weights: Floats
+
+    def condition(self, elapsed: float) -> ProductLimit:
+        """The estimate for executions that outlasted ``elapsed``."""
+        keep = self.durations > elapsed
+        mass = self.mass[keep]
+        total = float(mass.sum()) + self.tail_mass
+        return ProductLimit(
+            ids=self.ids[keep],
+            durations=self.durations[keep],
+            mass=mass / total if total > 0 else mass,
+            tail_mass=self.tail_mass / total if total > 0 else 0.0,
+            weights=self.weights[keep],
+        )
 
 
 def product_limit(
@@ -70,8 +85,8 @@ def product_limit(
     tail = float(survival[-1]) if len(survival) else 1.0
     total = float(mass.sum()) + tail
     if total <= 0:  # every execution was stopped: nothing is known about completion times
-        return ProductLimit(i[done], d[done], mass, 1.0)
-    return ProductLimit(i[done], d[done], mass / total, tail / total)
+        return ProductLimit(i[done], d[done], mass, 1.0, w[done])
+    return ProductLimit(i[done], d[done], mass / total, tail / total, w[done])
 
 
 @dataclass(frozen=True)
@@ -178,12 +193,14 @@ def mix(
     *,
     relative_floor: float,
     small_sample_floor: float,
+    elapsed: float = 0.0,
 ) -> DurationDistribution:
-    """Pool cohort estimates. Observations shared by nested cohorts are merged by id, so the
-    effective sample size counts each execution once."""
-    ids = np.concatenate([c.ids for _, c in components])
-    durations = np.concatenate([c.durations for _, c in components])
-    mass = np.concatenate([share * c.mass for share, c in components])
+    """Pool cohort estimates, all given ``T > elapsed``. Observations shared by nested cohorts are
+    merged by id, so the effective sample size counts each execution once."""
+    nothing = np.empty(0, dtype=np.float64)
+    ids = np.concatenate([nothing.astype(np.int64), *(c.ids for _, c in components)])
+    durations = np.concatenate([nothing, *(c.durations for _, c in components)])
+    mass = np.concatenate([nothing, *(share * c.mass for share, c in components)])
     _, first, inverse = np.unique(ids, return_index=True, return_inverse=True)
     merged = np.bincount(inverse, weights=mass, minlength=len(first)).astype(np.float64)
     support = durations[first]
@@ -192,7 +209,7 @@ def mix(
         support=support[order],
         mass=merged[order],
         tail_mass=float(sum(share * c.tail_mass for share, c in components)),
-        elapsed=0.0,
+        elapsed=elapsed,
         effective_sample_size=effective_sample_size(merged),
         relative_floor=relative_floor,
         small_sample_floor=small_sample_floor,

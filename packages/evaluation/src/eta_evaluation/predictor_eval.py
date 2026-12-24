@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 import numpy as np
 from eta_predictor import (
@@ -38,7 +38,7 @@ from eta_evaluation import (
     token_bucket,
 )
 
-PREDICTOR_EVALUATOR_VERSION: Final = "predictor-eval-1.0.0"
+PREDICTOR_EVALUATOR_VERSION: Final = "predictor-eval-1.1.0"
 #: Quantiles averaged into the single pinball number used for comparisons.
 COMPARED: Final = (0.5, 0.8, 0.9)
 #: Elapsed checkpoints a live forecaster could use: quantiles of *training* durations.
@@ -48,6 +48,14 @@ TRAIN_CHECKPOINTS: Final = (0.5, 0.8, 0.95)
 LIFE_CHECKPOINTS: Final = (0.1, 0.25, 0.5, 0.75)
 
 Predicted = Mapping[float, float | None]
+
+
+class Comparable(Protocol):
+    """Anything that can be scored next to the predictor."""
+
+    name: str
+
+    def predict(self, row: EvalRow, elapsed: float) -> Predicted | None: ...
 
 
 def _everything(_: EvalRow) -> str:
@@ -66,6 +74,7 @@ def to_observation(row: EvalRow, cutoff: datetime | None = None) -> Observation:
         duration_seconds=seconds,
         outcome=outcome,
         available_at=known_at,
+        group=row.group_key,
         **_describe(row),
     )
 
@@ -82,8 +91,12 @@ def _describe(row: EvalRow) -> dict[str, Any]:
     }
 
 
+def _context(row: EvalRow) -> TaskContext:
+    return TaskContext(as_of=row.reference_time, group=row.group_key, **_describe(row))
+
+
 def _prepare(row: EvalRow, history: History, config: PredictorConfig) -> PreparedForecast:
-    return prepare(TaskContext(as_of=row.reference_time, **_describe(row)), history, config)
+    return prepare(_context(row), history, config)
 
 
 # --- elapsed-aware baselines ----------------------------------------------------------------------
@@ -156,6 +169,54 @@ def _start_baselines(min_n: int, by_category: bool) -> list[ElapsedBaseline]:
     return [ElapsedBaseline(name, keys, False, min_n) for name, keys in chains.items()]
 
 
+def visible_quantiles(
+    history: History, context: TaskContext, elapsed: float, by_key: bool, min_n: int = 30
+) -> dict[float, float] | None:
+    """Plain quantiles of total duration over every completed execution visible to the forecast
+    that outlasted ``elapsed``: of the same tool or model if ``min_n`` did, else of all, else
+    ``None`` below five."""
+    if context.target_type is None or context.stratum is None:
+        return None
+    visible = history.visible_at(context.as_of)
+    equal = {"target_type": context.target_type, "stratum": context.stratum}
+    scopes = [(equal, 5)]
+    if by_key and context.task_category is not None:
+        scopes.insert(0, ({**equal, "task_category": context.task_category}, min_n))
+    elif by_key and context.model_id is not None:
+        scopes.insert(0, ({**equal, "model_id": context.model_id}, min_n))
+    for scope, needed in scopes:
+        rows = history.cohort(visible, None, **scope)
+        alive = history.duration[rows][history.completed[rows]]
+        alive = alive[alive > elapsed]
+        if len(alive) >= needed:
+            values = np.quantile(alive, QUANTILES)
+            return dict(zip(QUANTILES, (float(v) for v in values), strict=True))
+    return None
+
+
+@dataclass
+class _VisibleQuantiles:
+    name: str
+    history: History
+    by_key: bool
+
+    def predict(self, row: EvalRow, elapsed: float) -> Predicted | None:
+        found = visible_quantiles(self.history, _context(row), elapsed, self.by_key)
+        return None if found is None else {q: v - elapsed for q, v in found.items()}
+
+
+@dataclass
+class _OtherForecast:
+    """The predictor itself under different conditions."""
+
+    name: str
+    prepared: Mapping[str, PreparedForecast]
+
+    def predict(self, row: EvalRow, elapsed: float) -> Predicted | None:
+        f = self.prepared[row.record_id].at(elapsed)
+        return None if f.distribution is None else f.remaining(QUANTILES)
+
+
 # --- scoring --------------------------------------------------------------------------------------
 
 
@@ -223,7 +284,7 @@ def _checkpoint(
     rows: Sequence[EvalRow],
     prepared: Sequence[PreparedForecast],
     elapsed: Sequence[float],
-    baselines: Sequence[ElapsedBaseline],
+    baselines: Sequence[Comparable],
     resamples: int,
 ) -> dict[str, Any]:
     running = [
@@ -305,6 +366,39 @@ def _at_start(
             sorted(Counter(f.cohort_level for f in forecasts if f.cohort_level).items())
         ),
     }
+
+
+def _up_to_date(
+    members: Sequence[EvalRow],
+    sample: Sequence[EvalRow],
+    frozen: Sequence[PreparedForecast],
+    cfg: PredictorConfig,
+    resamples: int,
+    durations: Sequence[float],
+) -> dict[str, Any]:
+    """The same rows as a live workspace would forecast them: from everything that had finished
+    when they started, including earlier executions of their own session."""
+    history = History(to_observation(r) for r in members)
+    contexts = [_context(r) for r in sample]
+    prepared = [prepare(c, history, cfg) for c in contexts]
+    alone = [prepare(replace(c, group=None), history, cfg) for c in contexts]
+    ids = [r.record_id for r in sample]
+    others: list[Comparable] = [
+        _OtherForecast("without_sessions", dict(zip(ids, alone, strict=True))),
+        _OtherForecast("frozen_history", dict(zip(ids, frozen, strict=True))),
+        _VisibleQuantiles("all_visible", history, by_key=False),
+        _VisibleQuantiles("per_tool_or_model_visible", history, by_key=True),
+    ]
+    out = {}
+    for label, e in [
+        ("start", 0.0),
+        *((f"train_p{100 * q:g}", quantile(durations, q)) for q in TRAIN_CHECKPOINTS),
+    ]:
+        out[label] = {
+            "elapsed_seconds": e,
+            **_checkpoint(sample, prepared, [e] * len(sample), others, resamples),
+        }
+    return out
 
 
 # --- transfer -------------------------------------------------------------------------------------
@@ -519,6 +613,8 @@ def evaluate_predictor(
                 ),
             }
 
+        live = _up_to_date(members, sample, prepared, cfg, bootstrap, durations)
+
         full_test: dict[str, Any] = {}
         for baseline in default_baselines(min_n):
             baseline.fit(labels)
@@ -535,6 +631,7 @@ def evaluate_predictor(
             "dropped_train_rows_after_cutoff": dropped,
             "baselines_on_full_test": full_test,
             "checkpoints": checkpoints,
+            "up_to_date": live,
             "segments": _segments(sample, prepared, starts[0], bootstrap),
             "leave_one_model_out": _leave_one_model_out(
                 s,

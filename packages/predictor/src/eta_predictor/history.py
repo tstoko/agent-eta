@@ -18,7 +18,7 @@ UNKNOWN = -1
 #: (completed count, median log duration, median log feature values).
 Profile = tuple[int, float, dict[str, float]]
 
-_COLUMNS = ("target_type", "stratum", "task_category", "provider", "model_id")
+_COLUMNS = ("target_type", "stratum", "task_category", "provider", "model_id", "group")
 
 
 def _seconds(moment: datetime) -> float:

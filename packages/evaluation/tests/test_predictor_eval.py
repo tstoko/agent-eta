@@ -165,3 +165,27 @@ def test_deterministic_including_subsampling() -> None:
     a, b = run(rows(80), max_test_rows=40), run(rows(80), max_test_rows=40)
     assert a == b
     assert a["by_source"]["src"]["n_scored_sample"] == 40
+
+
+def test_up_to_date_history_uses_earlier_executions_of_the_same_session() -> None:
+    """Every session has its own speed, which only its own earlier rows reveal."""
+    rng = random.Random(1)
+    data = []
+    for g in range(120):
+        speed = rng.lognormvariate(3, 1.2)
+        for i in range(15):
+            at = T0 + timedelta(hours=12 * g, minutes=30 * i)
+            row = rows(1)[0]
+            data.append(
+                replace(
+                    row,
+                    record_id=f"g{g}-{i}",
+                    group_key=f"g{g}",
+                    reference_time=at,
+                    duration_seconds=speed * rng.lognormvariate(0, 0.1),
+                    model_id="m",
+                )
+            )
+    live = run(data)["by_source"]["src"]["up_to_date"]["start"]
+    for other in ("without_sessions", "frozen_history", "all_visible"):
+        assert live["predictor_vs"][other]["verdict"] == "better", other
