@@ -67,3 +67,21 @@ Alternatives suggested by the diagnosis may be added. They are marked as added a
 All alternatives tried are reported, including the failures.
 
 ## Amendments
+
+**1. After the first round** (all alternatives of the table above, inner splits only). None passed the rule.
+What the round showed, and what is therefore added; the rule itself does not change:
+
+- Coverage of the current ranges is close to 80% when the session of the task is already in the history and
+  clearly lower when the task opens a new session. Added: `same_session`, a most specific cohort of rows
+  from the task's own session; and `new_session_range_*`, which counts related rows as partly dependent
+  (correlation 0.1 or 0.3) only for the width of the range, never for refusing, and only when the task's
+  session is not in the history. `range_all_0.1` does the same for every task.
+- A larger cap helped the frozen corpus and hurt the replay of single workspaces, where recent rows matter.
+  Added: `session_rows_*`, at most 100 or 200 rows of one session inside the 2,000; and
+  `cap20k_half_life_*`, a large cap with a half-life of 7 or 14 days.
+- Neighbour models helped or hurt depending on the model. Added: `nearest_counts_models`, where a
+  neighbour cohort chosen without a measured speed weighs as many observations as it has models, and
+  `nearest_half`, where it takes at most half of the share.
+- Added scenario `team`: all developers as one workspace, with history up to the moment of the forecast.
+- Added references, not candidates: `ref_all` and `ref_key`, plain quantiles over every visible execution
+  (all, or of the same tool or model) that lasted longer than the elapsed time.
