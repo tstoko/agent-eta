@@ -1,0 +1,15 @@
+Universal AI ETA (Agent ETA)
+Copyright 2026 The Agent ETA authors
+
+Licensed under the Apache License, Version 2.0. See the file LICENSE.
+
+Third-party material is not covered by that licence and keeps its own:
+
+- Samples of public trace datasets in the source repository, under tests/fixtures/sources/:
+  FreeInference Agentic Trace (CC BY 4.0), SyFI TraceLab (CC BY 4.0) and AgentTrace
+  (Apache-2.0). Authors, sources and changes: tests/fixtures/sources/ATTRIBUTION.md.
+  These samples are not part of any built distributable.
+
+- Dependencies. Built bundles carry their texts in THIRD_PARTY_NOTICES.txt; installed Python
+  packages carry their own licence files. The inventory is docs/licences.md in the source
+  repository.

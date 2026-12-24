@@ -33,7 +33,8 @@ Accordingly, past executions have one of three outcomes:
 
 ## Steps
 
-0. **Refuse** with `unknown` if `target_type` or the elapsed time is unknown.
+0. **Refuse** with `unknown` if `target_type` or the elapsed time is unknown. (The server also answers `unknown` /
+   `end_not_observed` without asking the predictor, when the source lost sight of the task.)
 1. **Visible history.** Drop durations that are not finite and positive. Keep rows with the same
    `target_type`, `available_at <= as_of`, and a different id. Order by `(available_at, id)`.
 2. **Cohorts**, most specific first. `scope` is the same stratum and, if the task's category is

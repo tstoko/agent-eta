@@ -1,6 +1,7 @@
 [project]
 name = "eta-data-sources"
 version = "0.1.0"
+license = "Apache-2.0"
 description = "Rights-aware source catalogue and metadata-only trace parsers"
 requires-python = ">=3.12"
 dependencies = ["eta-schemas", "pydantic>=2.8", "zstandard>=0.23"]

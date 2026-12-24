@@ -37,3 +37,7 @@ The capability declaration is in `eta_otel.CAPABILITIES`. The
 [developer guide](../../docs/developer-guide.md) says what is mapped and what cannot be seen;
 [ADR 0008](../../docs/adr/0008-m5-developer-integrations.md) records why. Tested with
 opentelemetry-sdk 1.46.2.
+
+## Licence
+
+Apache-2.0; see `LICENSE` and `NOTICE` in this package.

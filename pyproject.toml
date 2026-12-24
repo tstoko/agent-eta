@@ -1,6 +1,7 @@
 [project]
 name = "agent-eta-workspace"
 version = "0.0.0"
+license = "Apache-2.0"
 description = "Universal AI ETA monorepo (development workspace root)"
 requires-python = ">=3.12"
 dependencies = [
@@ -94,11 +95,12 @@ testpaths = [
   "packages/predictor/tests",
   "packages/workflow/tests",
   "services/api/tests",
+  "tests/release",
   "examples/demo_five_agents",
   "examples/integrations",
 ]
 # Explicit src paths keep tests working even if editable-install .pth files are skipped
-# (macOS can flag them hidden; see README).
+# (macOS can flag them hidden; see CONTRIBUTING.md).
 pythonpath = [
   "packages/schemas/src",
   "packages/py_sdk/src",

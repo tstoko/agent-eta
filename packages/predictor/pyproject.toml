@@ -1,6 +1,7 @@
 [project]
 name = "eta-predictor"
 version = "0.1.0"
+license = "Apache-2.0"
 description = "Provider-agnostic execution-time forecasts from similar history (pure, no I/O)"
 requires-python = ">=3.12"
 dependencies = ["numpy>=2.0"]

@@ -29,6 +29,12 @@ ETA_AUTH_MODE=local make migrate serve
 With `ETA_AUTH_MODE=api_key` (the default) create a key with `eta-api create-workspace <id>` and
 `eta-api create-key <id>`, and give it to clients as `ETA_API_KEY`.
 
+<!-- check-after-merge -->
+Keys have scopes: give a client that only reports `ingest`, one that also asks for forecasts `read` as well, and keep
+`admin` to yourself. `eta-api keys create <workspace> --scopes ingest` makes one; `keys list` and `keys revoke` manage
+them, and `--expires-days` limits a key's life.
+<!-- end check-after-merge -->
+
 ## 2. Install into your own project
 
 Python 3.12 or later. Take only what you use; `<repo>` is the checkout.
@@ -230,6 +236,13 @@ for task in get(f"/v1/runs/{run.id}")["tasks"]:
 ```
 
 The whole API is described in [`openapi.json`](openapi.json).
+
+### Making history that can be used
+
+A forecast uses the workspace's own earlier tasks with the same `task_type` and `source_type`; public data is never
+used. Over plain HTTP, give a task a `task_type`, a `task_started` event and a `task_completed` event. After
+`task_waiting` or `task_blocked`, send `task_started` again when work resumes. About five comparable completed tasks are
+needed for any estimate, and about nine for a P90.
 
 ## 7. What cannot be seen
 
