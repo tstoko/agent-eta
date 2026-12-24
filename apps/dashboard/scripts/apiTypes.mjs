@@ -22,6 +22,11 @@ const ANSWERS = [
   "WorkflowDetail",
   "WorkflowForecastOut",
   "CalibrationOut",
+  "StoredData",
+  "DeletedRunOut",
+  "RetentionOut",
+  "RetentionPreview",
+  "SharedTrainingOut",
 ];
 const spec = new URL("../../../docs/openapi.json", import.meta.url);
 export const target = fileURLToPath(new URL("../src/api/types.ts", import.meta.url));

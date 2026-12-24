@@ -1,5 +1,6 @@
 /** The built dashboard, served by a real `eta-api`, in Chromium. */
 import type { Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { release, reply } from "./scenes.ts";
 import { expect, open, test } from "./server.ts";
 
@@ -172,6 +173,7 @@ test("32 steps by keyboard and on a narrow screen", async ({ dashboard: page, se
     `tasks/${run}.build-api`,
     `runs/${run}`,
     "calibration",
+    "data",
     "nothing",
   ]) {
     await page.goto(`${server.url}/dashboard/${path}`);
@@ -199,4 +201,124 @@ test("moving between pages keeps focus and title in step, and settings last", as
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
     "rgb(17, 21, 22)",
   );
+});
+
+const part = (page: Page, name: string) => page.getByRole("region", { name });
+
+test("data and privacy: export, deleting a run while another page shows it, retention", async ({
+  page,
+  server,
+}) => {
+  const task = { task_type: "agent_run", task_category: "import" };
+  for (const run of ["r-one", "r-two", "r-old"]) {
+    await server.send([
+      server.event("task_started", run, `${run}.a`, 60, task),
+      server.event("task_completed", run, `${run}.a`, 30, task),
+    ]);
+  }
+  await server.call("GET", "/v1/tasks/r-one.a/forecast");
+  const admin = server.makeKey("read,admin");
+  await open(page, server, "/dashboard/runs/r-one", admin);
+  await expect(page.getByRole("status").getByText("Live")).toBeVisible();
+
+  const watcher = await page.context().newPage();
+  await open(watcher, server, "/dashboard/runs/r-one", admin);
+  await expect(row(watcher, /^import/)).toBeVisible();
+  await expect(watcher.getByRole("status").getByText("Live")).toBeVisible();
+
+  // The export can be read, is complete, and has no key in it.
+  await page.getByRole("link", { name: "Data & privacy" }).click();
+  await expect(part(page, "What is stored")).toContainText("Runs3");
+  const saved = page.waitForEvent("download");
+  await part(page, "Take it along").getByRole("button").click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toMatch(/^agent-eta-export-\d{4}-\d\d-\d\d\.ndjson$/);
+  const text = readFileSync(await file.path(), "utf8");
+  const lines = text
+    .trimEnd()
+    .split("\n")
+    .map((line) => JSON.parse(line) as { type: string });
+  expect(lines.filter((line) => line.type === "event")).toHaveLength(6);
+  expect(lines.at(-1)?.type).toBe("end");
+  expect(text).not.toContain(admin);
+  await expect(part(page, "Take it along")).toContainText("Complete.");
+
+  // Deleting needs a look at the run and an answer. Escape and Cancel change nothing.
+  await page.goto(`${server.url}/dashboard/runs/r-one`);
+  await page.getByRole("link", { name: "Delete this run…" }).click();
+  const section = part(page, "Delete a run");
+  await expect(section).toContainText("r-one: 1 task, 2 events");
+  const start = section.getByRole("button", { name: "Delete this run…" });
+  const dialog = page.getByRole("dialog", { name: "Delete this run for good?" });
+  await start.click();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await start.click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(row(watcher, /^import/)).toBeVisible();
+  await start.click();
+  await expect(dialog).toContainText("cannot be undone");
+  await dialog.getByRole("button", { name: "Delete for good" }).click();
+  await expect(section).toContainText("Deleted: 1 task, 2 events");
+  // The other page does not go on showing it.
+  await expect(watcher.getByText("There is no such run in this workspace.")).toBeVisible();
+  await expect(row(watcher, /^import/)).toHaveCount(0);
+  await section.getByRole("button", { name: "Look it up" }).click();
+  await expect(section.getByRole("alert")).toContainText("not found");
+  await watcher.close();
+
+  // Retention says what it will delete before it is saved.
+  server.age(50, "r-old");
+  const keep = part(page, "How long it is kept");
+  await expect(keep.getByLabel("Runs, tasks and events")).toHaveValue("");
+  await keep.getByLabel("Runs, tasks and events").selectOption("30 days");
+  await keep.getByRole("button", { name: "Save" }).click();
+  const older = page.getByRole("dialog", { name: "Delete older data?" });
+  await expect(older).toContainText("1 run with 2 events is already older");
+  await older.getByRole("button", { name: "Save and delete" }).click();
+  await expect(older).toHaveCount(0);
+  await page.reload();
+  await expect(keep.getByLabel("Runs, tasks and events")).toHaveValue("30");
+  expect(JSON.parse(server.cli("retention", "run"))).toMatchObject([{ deleted: { runs: 1 } }]);
+  await expect(part(page, "What is stored")).toBeVisible();
+  await page.reload();
+  await expect(part(page, "What is stored")).toContainText("Runs1");
+
+  // Permission is only given by saying so.
+  const shared = part(page, "Use outside of this workspace");
+  await expect(shared).toContainText("Not allowed");
+  await shared.getByText("Allow it for a later version").click();
+  await expect(shared.getByRole("button", { name: "Record the permission" })).toBeDisabled();
+  await shared.getByLabel("This workspace agrees").check();
+  await shared.getByRole("button", { name: "Record the permission" }).click();
+  await expect(shared).toContainText("Allowed since");
+  await shared.getByRole("button", { name: "Withdraw the permission" }).click();
+  await expect(shared).toContainText("Not allowed since");
+});
+
+test("what a key may not do is explained instead of offered", async ({
+  dashboard: page,
+  server,
+}) => {
+  await server.send([server.event("task_started", "r", "t", 5, { task_category: "one" })]);
+  await page.getByRole("link", { name: "Data & privacy" }).click();
+  for (const name of ["Take it along", "Delete a run", "How long it is kept"]) {
+    await expect(part(page, name)).toContainText("needs a key with the scope admin");
+    await expect(part(page, name).getByRole("button")).toHaveCount(0);
+  }
+  const scopes = part(page, "Who can do what");
+  await expect(row(page, "ingest")).toContainText("Yes");
+  await expect(row(page, "admin")).toContainText("No");
+  await expect(scopes).toContainText("eta-api keys create wk_e2e --scopes admin");
+  await page.goto(`${server.url}/dashboard/runs/r`);
+  await expect(row(page, /^one/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Delete this run…" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Forget key" }).click();
+  await open(page, server, "/dashboard/", server.makeKey("ingest"));
+  await expect(page.getByRole("heading", { name: "This key cannot read" })).toBeVisible();
+  await page.getByRole("link", { name: "Data & privacy" }).first().click();
+  await expect(row(page, "read")).toContainText("No");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

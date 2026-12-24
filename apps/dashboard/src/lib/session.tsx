@@ -38,6 +38,13 @@ export function useSession(): Session {
   return session;
 }
 
+export type Scope = SessionOut["scopes"][number];
+
+/** Whether the key may do this. The server decides; this is only for what to offer. */
+export function useMay(scope: Scope): boolean {
+  return useSession().info.scopes.includes(scope);
+}
+
 export function useLiveStatus(): LiveStatus {
   const { live } = useSession();
   return useSyncExternalStore(live.watchStatus, () => live.status);
@@ -118,7 +125,8 @@ export function useResource<T>(
               ? cause
               : new ApiError("server", "The answer was not understood");
           setState((old) =>
-            old.key === key
+            // Gone, for example deleted: then what was known before must not stay on the screen.
+            old.key === key && error.problem !== "not_found"
               ? { ...old, error }
               : { key, data: undefined, error, loadedAt: undefined },
           );

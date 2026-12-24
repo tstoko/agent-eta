@@ -56,7 +56,7 @@
           "events"
         ],
         "summary": "Post Events",
-        "description": "Ingest a batch of canonical events (max 1000). Atomic and idempotent.",
+        "description": "Ingest a batch of canonical events (max 1000). Atomic and idempotent.\n\nEvents of a run that was deleted are not stored: they are answered with `conflict`, and the\nothers of the batch are stored as usual.",
         "operationId": "post_events_v1_events_post",
         "requestBody": {
           "content": {
@@ -83,7 +83,10 @@
             "description": "Missing or invalid API key"
           },
           "403": {
-            "description": "Event workspace_id conflicts with the authenticated workspace"
+            "description": "The key lacks the scope `ingest`, or an event's workspace_id is not the authenticated workspace"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "409": {
             "description": "task_id already belongs to another run"
@@ -152,6 +155,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -168,6 +172,15 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "422": {
             "description": "Validation Error",
@@ -210,6 +223,68 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Remove Run",
+        "description": "Delete a run for good, with its events, tasks, dependencies and forecasts, and forecasts of\nother runs that name one of its tasks. Later forecasts do not use it as history.\n\nEvents that arrive for it later are not stored. A declared workflow stays: it describes all of\nits runs. Copies in backups and exports are not affected.",
+        "operationId": "remove_run_v1_runs__run_id__delete",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedRunOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          },
+          "404": {
+            "description": "Run not found in this workspace"
           },
           "422": {
             "description": "Validation Error",
@@ -259,6 +334,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -291,6 +367,15 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "422": {
             "description": "Validation Error",
@@ -454,6 +539,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -470,6 +556,15 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "422": {
             "description": "Validation Error",
@@ -502,6 +597,15 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           }
         }
       }
@@ -546,6 +650,15 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "422": {
             "description": "Validation Error",
@@ -595,6 +708,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -628,6 +742,15 @@
               }
             }
           },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -647,7 +770,7 @@
           "reads"
         ],
         "summary": "Get Session Info",
-        "description": "Which workspace the caller's key belongs to. A client can check a key with this.",
+        "description": "Which workspace the caller's key belongs to and what it may do. Works with every valid\nkey, so a client can check one with this.",
         "operationId": "get_session_info_v1_session_get",
         "responses": {
           "200": {
@@ -659,6 +782,15 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           }
         }
       }
@@ -705,11 +837,17 @@
               }
             }
           },
-          "400": {
-            "description": "Malformed quantiles"
-          },
           "401": {
             "description": "Missing or invalid API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          },
+          "400": {
+            "description": "Malformed quantiles"
           },
           "404": {
             "description": "Task not found in this workspace"
@@ -758,6 +896,12 @@
           },
           "401": {
             "description": "Missing or invalid API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "422": {
             "description": "Validation Error",
@@ -808,6 +952,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -839,6 +984,12 @@
           },
           "401": {
             "description": "Missing or invalid API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "404": {
             "description": "Task not found in this workspace"
@@ -892,6 +1043,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -923,6 +1075,12 @@
           },
           "401": {
             "description": "Missing or invalid API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "404": {
             "description": "Run not found in this workspace"
@@ -1008,6 +1166,15 @@
               }
             }
           },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1048,6 +1215,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 1000000000,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -1067,6 +1235,12 @@
           },
           "401": {
             "description": "Missing or invalid API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "422": {
             "description": "Validation Error",
@@ -1110,6 +1284,12 @@
           },
           "401": {
             "description": "Missing or invalid API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "409": {
             "description": "The workflow already exists"
@@ -1189,6 +1369,12 @@
           "401": {
             "description": "Missing or invalid API key"
           },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          },
           "409": {
             "description": "Dependency cycle, or If-Match is not the current revision"
           },
@@ -1228,6 +1414,12 @@
           },
           "401": {
             "description": "Missing or invalid API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "404": {
             "description": "No such workflow, or no such run of it, in this workspace"
@@ -1296,6 +1488,12 @@
           },
           "401": {
             "description": "Missing or invalid API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "404": {
             "description": "No such workflow, or no such run of it, in this workspace"
@@ -1396,6 +1594,12 @@
           },
           "401": {
             "description": "Missing or invalid API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "404": {
             "description": "No such workflow, or no such run of it, in this workspace"
@@ -1511,6 +1715,12 @@
           },
           "401": {
             "description": "Missing or invalid API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
           },
           "404": {
             "description": "No such workflow, run or task in this workspace"
@@ -1628,8 +1838,318 @@
           "401": {
             "description": "Missing or invalid API key"
           },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          },
           "404": {
             "description": "No such workflow, run or task in this workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/stored": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Get Stored",
+        "description": "How much is stored for this workspace, and since when.",
+        "operationId": "get_stored_v1_stored_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredData"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          }
+        }
+      }
+    },
+    "/v1/export": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Get Export",
+        "description": "Everything stored for this workspace, as of one moment: events, runs, tasks, dependencies,\nworkflows with all graph revisions, forecasts and settings. No API keys.\n\nThe `event` of every line with `type: event` can be sent to `POST /v1/events` again, in the\norder of the file, here or in another workspace.",
+        "operationId": "get_export_v1_export_get",
+        "responses": {
+          "200": {
+            "description": "One JSON object per line, described in `docs/export-format.md`. The last line has `type: end`; without it the file is incomplete",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          }
+        }
+      }
+    },
+    "/v1/settings/retention": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Get Retention",
+        "description": "How long this workspace keeps its data. `null`: until somebody deletes it, which is the\ndefault.",
+        "operationId": "get_retention_v1_settings_retention_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Put Retention",
+        "description": "Set both periods; `null` keeps for ever. What is already older is deleted at the next check,\nwithout asking again: `GET /v1/settings/retention/preview` says how much that is.\n\nRuns count from the last event received, forecasts from when they were made. A forecast is\ndeleted with its run in any case. Runs that are still open are never deleted.",
+        "operationId": "put_retention_v1_settings_retention_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetentionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/settings/retention/preview": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Preview Retention",
+        "description": "What the given periods would delete now. Changes nothing.",
+        "operationId": "preview_retention_v1_settings_retention_preview_get",
+        "parameters": [
+          {
+            "name": "run_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 3650,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Days"
+            }
+          },
+          {
+            "name": "forecast_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 3650,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Forecast Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/settings/shared-training": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Get Shared Training",
+        "description": "Whether this workspace agreed that its timing data may be used outside of it. The default is\nno, and nothing in this version does so in any case.",
+        "operationId": "get_shared_training_v1_settings_shared_training_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedTrainingOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Put Shared Training",
+        "description": "Record the decision. Agreeing needs the version of the statement that was read.",
+        "operationId": "put_shared_training_v1_settings_shared_training_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedTrainingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedTrainingOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key"
+          },
+          "403": {
+            "description": "The key does not have the scope this needs"
+          },
+          "429": {
+            "description": "Too many requests or failed attempts; `Retry-After` says how long"
+          },
+          "409": {
+            "description": "The statement has changed; read it again"
           },
           "422": {
             "description": "Validation Error",
@@ -2380,6 +2900,55 @@
         ],
         "title": "CurrentWorkflowForecast"
       },
+      "DeletedRunOut": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "tasks": {
+            "type": "integer",
+            "title": "Tasks"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "task_forecasts": {
+            "type": "integer",
+            "title": "Task Forecasts"
+          },
+          "workflow_forecasts": {
+            "type": "integer",
+            "title": "Workflow Forecasts"
+          },
+          "forecasts_of_other_runs": {
+            "type": "integer",
+            "title": "Forecasts Of Other Runs"
+          },
+          "runs_still_naming_it": {
+            "type": "integer",
+            "title": "Runs Still Naming It"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "runs",
+          "tasks",
+          "events",
+          "task_forecasts",
+          "workflow_forecasts",
+          "forecasts_of_other_runs",
+          "runs_still_naming_it"
+        ],
+        "title": "DeletedRunOut",
+        "description": "What was deleted."
+      },
       "DependencyOut": {
         "properties": {
           "upstream_task_id": {
@@ -2767,6 +3336,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 9007199254740991.0,
                 "minimum": 0.0
               },
               {
@@ -2779,6 +3349,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 9007199254740991.0,
                 "minimum": 0.0
               },
               {
@@ -2895,6 +3466,11 @@
           "conflicts": {
             "type": "integer",
             "title": "Conflicts"
+          },
+          "discarded": {
+            "type": "integer",
+            "title": "Discarded",
+            "default": 0
           },
           "items": {
             "items": {
@@ -3045,6 +3621,142 @@
           "pinball"
         ],
         "title": "QuantileScore"
+      },
+      "RetentionIn": {
+        "properties": {
+          "run_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Days"
+          },
+          "forecast_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_days",
+          "forecast_days"
+        ],
+        "title": "RetentionIn",
+        "description": "Both periods, in days. ``null``: keep until somebody deletes it."
+      },
+      "RetentionOut": {
+        "properties": {
+          "run_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Days"
+          },
+          "forecast_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast Days"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "checked_every_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked Every Seconds"
+          },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_days",
+          "forecast_days",
+          "updated_at",
+          "checked_every_seconds",
+          "last_checked_at"
+        ],
+        "title": "RetentionOut"
+      },
+      "RetentionPreview": {
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "forecasts": {
+            "type": "integer",
+            "title": "Forecasts"
+          },
+          "open_runs_kept": {
+            "type": "integer",
+            "title": "Open Runs Kept"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runs",
+          "events",
+          "forecasts",
+          "open_runs_kept"
+        ],
+        "title": "RetentionPreview"
       },
       "RunDetail": {
         "properties": {
@@ -3409,6 +4121,18 @@
             ],
             "title": "Auth Mode"
           },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "ingest",
+                "read",
+                "admin"
+              ]
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
           "server_version": {
             "type": "string",
             "title": "Server Version"
@@ -3424,11 +4148,80 @@
           "workspace_id",
           "workspace_name",
           "auth_mode",
+          "scopes",
           "server_version",
           "as_of"
         ],
         "title": "SessionOut",
         "description": "Who the caller is, according to the server."
+      },
+      "SharedTrainingIn": {
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          },
+          "statement_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statement Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allowed"
+        ],
+        "title": "SharedTrainingIn"
+      },
+      "SharedTrainingOut": {
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "statement_version": {
+            "type": "string",
+            "title": "Statement Version"
+          },
+          "in_use": {
+            "type": "boolean",
+            "const": false,
+            "title": "In Use"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allowed",
+          "decided_at",
+          "statement",
+          "statement_version",
+          "in_use"
+        ],
+        "title": "SharedTrainingOut"
       },
       "SourceType": {
         "type": "string",
@@ -3442,6 +4235,73 @@
           "benchmark_run"
         ],
         "title": "SourceType"
+      },
+      "StoredData": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace Id"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "tasks": {
+            "type": "integer",
+            "title": "Tasks"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "workflows": {
+            "type": "integer",
+            "title": "Workflows"
+          },
+          "task_forecasts": {
+            "type": "integer",
+            "title": "Task Forecasts"
+          },
+          "workflow_forecasts": {
+            "type": "integer",
+            "title": "Workflow Forecasts"
+          },
+          "deleted_runs": {
+            "type": "integer",
+            "title": "Deleted Runs"
+          },
+          "oldest_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Run At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "as_of",
+          "runs",
+          "tasks",
+          "events",
+          "workflows",
+          "task_forecasts",
+          "workflow_forecasts",
+          "deleted_runs",
+          "oldest_run_at"
+        ],
+        "title": "StoredData"
       },
       "StoredTaskForecast": {
         "properties": {
