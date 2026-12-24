@@ -1,4 +1,4 @@
-.PHONY: setup lint typecheck test check web-setup web-check migrate serve demo forecast-demo sdk-quickstart openapi up down \
+.PHONY: setup lint typecheck test check web-setup web-check extension extension-test migrate serve demo forecast-demo sdk-quickstart openapi up down \
 	five-agents five-agents-simulated workflow-load-smoke \
 	data-sources data-fixtures data-import-fixtures attribution
 
@@ -21,6 +21,10 @@ web-setup:  ## install the TypeScript workspace (extension, on-device predictor)
 	npm ci
 web-check:
 	npm run lint && npm run typecheck && npm run build && npm test
+extension:  ## unpacked browser extension in apps/extension/dist
+	npm run build -w @agent-eta/extension
+extension-test:  ## Chromium with synthetic pages, and sync to a real eta-api; needs setup and web-setup
+	npm run test:browser -w @agent-eta/extension
 migrate:
 	$(RUN) eta-api migrate
 serve:      ## dev server; set ETA_AUTH_MODE=local for keyless loopback use

@@ -1,6 +1,6 @@
 # Universal AI ETA — build handoff
 
-**Status:** M0 to M3 are implemented (Python backend and SDK): canonical events and run/task history; rights-gated, metadata-only public trace imports; task forecasts from a workspace's own history, with stored snapshots and calibration; and forecasts of multi-agent workflows with dependencies and limited resource pools. No browser extension or dashboard yet. See [`docs/STATUS.md`](docs/STATUS.md).
+**Status:** M0 to M4 are implemented, with one open check: the browser extension has not been tried on the live sites. Backend and SDK: canonical events and run/task history; rights-gated, metadata-only public trace imports; task forecasts from a workspace's own history, with stored snapshots and calibration; and forecasts of multi-agent workflows with dependencies and limited resource pools. The [browser extension](docs/extension.md) for ChatGPT and Claude times responses and estimates the remaining time on the device; its adapters are **not verified on the live sites**. No dashboard yet. See [`docs/STATUS.md`](docs/STATUS.md).
 
 **What to give a coding agent:** Open this folder as the project requirements and instruct it to read `AGENTS.md` first. Then implement `MILESTONES.md` in order while treating `PRODUCT_SPEC.md`, `TECHNICAL_SPEC.md`, and `DATA_INGESTION.md` as the source of truth.
 
@@ -172,9 +172,24 @@ curl -s "http://127.0.0.1:8000/v1/workflows/launch-flow/forecast?quantiles=0.5,0
 
 The rules, reasons and limits are in [`docs/workflow.md`](docs/workflow.md).
 
+### Browser extension (M4)
+
+Needs Node 22 or newer.
+
+```bash
+make web-setup
+make web-check         # lint, types, build, unit tests
+make extension         # unpacked extension in apps/extension/dist
+make extension-test    # in Chromium, on synthetic pages; first: npx playwright install chromium --no-shell
+```
+
+Load `apps/extension/dist` under `chrome://extensions` → Developer mode → Load unpacked, then allow a site in the popup. It works without account or server; sending events to your own server is optional and off. What it stores, how to use and repair it: [`docs/extension.md`](docs/extension.md). Before relying on it, do the [smoke test on the live sites](docs/extension-smoke-test.md).
+
 ### Layout
 
 ```text
+apps/extension/         Chrome extension: site adapters, lifecycle detector, local history, panel, popup, opt-in sync
+packages/local_predictor/  on-device predictor in TypeScript
 packages/schemas/       eta_schemas: canonical event schema v1 + historical record schema
 packages/data_sources/  eta_data_sources: rights catalogue + metadata-only parsers
 packages/data_pipeline/ eta_data_pipeline: import, quarantine, quality, snapshots, `eta-data` CLI

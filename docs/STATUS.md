@@ -5,7 +5,7 @@
 - `/healthz`, `/readyz`; Dockerfile + `infra/docker-compose.yml` (PostgreSQL 16 + API).
 - GitHub Actions: lint, typecheck, tests on SQLite **and** PostgreSQL, OpenAPI drift check, compose smoke test.
 - `.env.example` without secrets; no paid services needed.
-- **Not yet:** TypeScript/React/extension toolchain (starts with M4 per starter task, see ADR 0001).
+- TypeScript toolchain: added with M4 (npm workspaces, CI jobs `web` and `extension`).
 - **Not verified locally:** Docker Compose (Docker not installed on the dev machine); covered by the CI `compose` job.
 
 ## M1 — Canonical events and durable history · done (backend)
@@ -19,7 +19,7 @@
   cross-tenant isolation, workspace-id spoofing, loopback-only local mode, observed vs occurred vs
   received timestamps, UTC normalisation, migrations down/up, sample-flow fixture.
 - Demo: `examples/sample_task_flow/demo.py` against a live server with persisted SQLite data.
-- **Not yet:** local browser event queue implementation (TypeScript, comes with M4); `users`/`memberships`.
+- Local browser event queue: added with M4. **Not yet:** `users`/`memberships`.
 
 ## M1.5 — Trace sourcing, rights gates and validated history · done
 Acceptance criteria from `DATA_INGESTION.md` §10:
@@ -122,5 +122,32 @@ and 100 separate reporters into one run, lost no events.
 - Every forecast request stores a snapshot (about 7 KB for 20 steps); retention comes with M6.
 - A single task with thousands of events still slows down its own ingestion.
 
-## Next: M4 — Browser extension
+## M4 — Browser extension · done except for the live-site check
+`apps/extension`: Chrome Manifest V3, ChatGPT and Claude. Use and design: [`extension.md`](extension.md), ADR 0006.
+
+| point | evidence |
+|---|---|
+| Submit, start, finish, cancel, error, navigation, regeneration, two tabs, re-render, missing selectors on both sites | `apps/extension/tests/adapters.test.ts` on synthetic pages |
+| No completion without evidence; sleep, frozen and hidden tabs | `tests/detector.test.ts` |
+| Events, tasks and queue across restarts of the worker | `tests/background.test.ts`, `tests/e2e/extension.spec.ts` |
+| First use without history, estimate after enough local responses with sync off, broken adapter | `tests/e2e/extension.spec.ts`, built extension in Chromium |
+| Consent, bounded retries, visible queue; stored states equal local ones | `tests/sync.test.ts`, `tests/e2e/sync.spec.ts` against a real `eta-api` |
+| No text, address or identifier stored, exported, sent or captured | leakage tests in all of the above and `tests/diagnostics.test.ts` |
+| No blanket host access, no remote code, no network in the content script | `tests/manifest.test.ts` on the built files |
+
+**Not verified**
+
+- **Neither adapter has been tried on its live site.** The fixtures are hand-written approximations. The manual test is
+  [`extension-smoke-test.md`](extension-smoke-test.md); until then code, panel and popup say so.
+- Chrome's permission question itself. Browser tests use a copy of the build with the permissions granted.
+- Real sleep of a computer (simulated clocks only), and browsers other than Playwright's Chromium.
+
+**Limitations**
+
+- Interface languages other than English are recognised only in part.
+- Ranges are not calibrated. The popup counts how often the first range was right once there are ten.
+- Sync reaches this computer, or servers named at build time.
+- Local history has no retention limit yet; that comes with M6. It can be exported and deleted.
+
+## Next: M5 — Dashboard and developer experience
 M5 builds on the workflow endpoints: `changes` and `affected_tasks` are meant for its live updates.

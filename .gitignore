@@ -12,3 +12,5 @@ dist/
 build/
 node_modules/
 .DS_Store
+dist-e2e/
+test-results/

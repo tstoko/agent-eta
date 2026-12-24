@@ -1,0 +1,31 @@
+{
+  "name": "@agent-eta/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "test:e2e": "playwright test --project=extension",
+    "test:sync": "playwright test --project=sync",
+    "test:browser": "playwright test --project=extension --project=sync",
+    "screenshots": "playwright test --project=screenshots"
+  },
+  "dependencies": {
+    "@agent-eta/local-predictor": "0.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/chrome": "^0.3.10",
+    "@types/jsdom": "^30.0.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^31.3.0",
+    "vite": "^8.4.6"
+  }
+}
