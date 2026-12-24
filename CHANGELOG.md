@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to the product. The format follows [Keep a Changelog](https://keepachangelog.com); version numbers
+are explained in [`docs/versioning.md`](docs/versioning.md).
+
+## [0.1.0-beta] — not released
+
+The first release. Nothing has been tagged, published or deployed. What was measured and what is unverified is in the
+[release notes](docs/releases/0.1.0-beta.md).
+
+### Added
+
+**Server**
+
+- Canonical event schema 1.0 and idempotent `POST /v1/events`; runs and tasks with a lifecycle that tolerates duplicate
+  and out-of-order events; one workspace per API key.
+- Forecasts for a task with a P50, P80 and P90, conditional on the time already spent, or an explicit refusal.
+- Workflow forecasts over declared or reported dependencies and limited resource pools.
+- A change feed, a live stream and a dashboard at `/dashboard/`.
+- PostgreSQL and SQLite.
+
+**Integrations**
+
+- Python SDK `universal-eta`, with an OpenAI Agents SDK trace processor.
+- OpenTelemetry GenAI mapper `universal-eta-otel`.
+- Browser extension for ChatGPT and Claude with a predictor that runs on the device. Not tried on the live sites.
+
+**Research data**
+
+- A rights-aware catalogue of public traces, metadata-only import and reproducible evaluation. Not used for forecasts
+  of a user's tasks.
+
+**Operating it**
+
+<!-- check-after-merge -->
+- Export of a workspace, deletion of runs and workspaces, retention settings, API keys with scopes and expiry, rate
+  limits, and a dashboard page for data and privacy.
+<!-- end check-after-merge -->
+- Container image and Compose file with PostgreSQL and an optional TLS proxy
+  ([self-hosting guide](docs/self-hosting.md)).
+- A checked, reproducible extension package.
+
+### Database migrations
+
+| Migration | Adds |
+|---|---|
+| `0001` | workspaces, API keys, events, runs, tasks, dependencies |
+| `0002` | public trace provenance and evaluation |
+| `0003` | task timing and forecasts |
+| `0004` | workflows and workflow forecasts |
+| `0005` | the change feed |
+
+`eta-api migrate` applies them; the container does so when it starts.
