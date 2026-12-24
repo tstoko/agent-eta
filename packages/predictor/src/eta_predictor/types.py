@@ -42,6 +42,8 @@ class Observation:
     #: Non-negative magnitudes known at start (tokens, bytes); compared on a log scale.
     numeric: Mapping[str, float] = field(default_factory=dict)
     categorical: Mapping[str, str] = field(default_factory=dict)
+    #: Executions that belong together (same run or session) and are therefore not independent.
+    group: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +60,7 @@ class TaskContext:
     model_id: str | None = None
     numeric: Mapping[str, float] = field(default_factory=dict)
     categorical: Mapping[str, str] = field(default_factory=dict)
+    group: str | None = None
     #: Observation to ignore (the task itself).
     exclude_id: str | None = None
 
@@ -88,6 +91,21 @@ class PredictorConfig:
     min_numeric_scale: float = 0.25
     #: Enables the cross-source ``global`` level. Off: strata stay separate.
     pool_strata: bool = False
+    # --- experimental, see docs/evaluations/predictor_quality ---
+    #: Assumed correlation of executions in the same group when counting evidence.
+    group_correlation: float = 0.0
+    #: 0: rows count equally. 1: groups count equally.
+    group_balance: float = 0.0
+    #: Neighbours only once the task's own model has a measured speed.
+    nearest_needs_own_speed: bool = False
+    #: "rows" | "models" | "half": evidence of a neighbour cohort without a measured own speed.
+    nearest_evidence: str = "rows"
+    same_group_level: bool = False
+    #: Correlation used for the width of ranges only; ``range_scope`` is "new" or "all".
+    range_correlation: float = 0.0
+    range_scope: str = "new"
+    max_group_rows: int = 0
+    condition_first: bool = False
 
 
 @dataclass(frozen=True)

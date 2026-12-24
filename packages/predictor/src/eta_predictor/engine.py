@@ -5,7 +5,7 @@ The exact algorithm is specified in ``docs/predictor.md``; keep both in step.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -46,6 +46,49 @@ class PreparedForecast:
     n_unfinished: int = 0
     nearest_models: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
+    #: ``(level index, estimate, weights of its completions sorted like the estimate)``.
+    parts: tuple[tuple[ProductLimit, Floats], ...] = ()
+    evidence_limits: tuple[float, ...] = ()
+
+    def _conditioned(
+        self, elapsed: float
+    ) -> tuple[DurationDistribution, tuple[LevelEvidence, ...]]:
+        levels, sizes, kept, limits = [], [], [], []
+        for evidence, (estimate, weights), limit in zip(
+            self.levels, self.parts, self.evidence_limits, strict=True
+        ):
+            alive = estimate.durations > elapsed
+            n = effective_sample_size(weights[alive])
+            if n <= 0:
+                continue
+            mass = estimate.mass[alive]
+            total = float(mass.sum()) + estimate.tail_mass
+            kept.append(
+                ProductLimit(
+                    estimate.ids[alive],
+                    estimate.durations[alive],
+                    mass / total,
+                    estimate.tail_mass / total,
+                )
+            )
+            levels.append(evidence)
+            sizes.append(n)
+            limits.append(limit)
+        assert self.prior is not None
+        if not kept:
+            return self.prior.condition(elapsed), self.levels
+        shares = _shrinkage_shares(
+            [min(n, m) for n, m in zip(sizes, limits, strict=True)], self.config.shrinkage_strength
+        )
+        pooled = mix(
+            list(zip(shares, kept, strict=True)),
+            relative_floor=self.config.relative_floor,
+            small_sample_floor=self.config.small_sample_floor,
+        )
+        return replace(pooled, elapsed=elapsed), tuple(
+            replace(e, effective_sample_size=n, share=s)
+            for e, n, s in zip(levels, sizes, shares, strict=True)
+        )
 
     def at(self, elapsed_active_seconds: float) -> Forecast:
         """Condition on the task having outlived ``elapsed_active_seconds``."""
@@ -55,7 +98,11 @@ class PreparedForecast:
             assert self.refusal is not None
             return self.refusal
         minimum = self.config.min_effective_sample_size
-        posterior = self.prior.condition(elapsed_active_seconds)
+        levels = self.levels
+        if self.config.condition_first and elapsed_active_seconds > 0:
+            posterior, levels = self._conditioned(elapsed_active_seconds)
+        else:
+            posterior = self.prior.condition(elapsed_active_seconds)
         detail = None
         if self.prior.effective_sample_size < minimum - 1e-9:
             detail = "effective_sample_size_below_minimum"
@@ -63,14 +110,14 @@ class PreparedForecast:
             detail = "elapsed_exceeds_supported_history"
         elif posterior.remaining_quantile(0.5) is None:
             detail = "median_beyond_supported_history"
-        supported = [e.level for e in self.levels if e.effective_sample_size >= minimum]
-        broadest = self.levels[-1].level
+        supported = [e.level for e in levels if e.effective_sample_size >= minimum]
+        broadest = levels[-1].level
         return Forecast(
             distribution=None if detail else posterior,
             reason="insufficient_history" if detail else None,
             detail=detail,
             cohort_level=None if detail else (supported[0] if supported else broadest),
-            levels=self.levels,
+            levels=levels,
             effective_sample_size=posterior.effective_sample_size,
             n_completed=self.n_completed,
             n_stopped=self.n_stopped,
@@ -103,15 +150,25 @@ def prepare(
 
     kernel = _Kernel(context, history, cfg, scale_rows=cohorts[-1][1])
     estimates: list[tuple[str, Ints, float, ProductLimit]] = []
+    parts: list[tuple[ProductLimit, Floats]] = []
     for level, rows in cohorts:
         done = history.completed[rows]
         weights = kernel.weights(rows)
-        n_eff = effective_sample_size(weights[done])
+        if cfg.group_balance > 0:
+            _, inverse, members = np.unique(
+                history.group[rows], return_inverse=True, return_counts=True
+            )
+            weights = weights / members[inverse] ** cfg.group_balance
+        n_eff = effective_sample_size(
+            weights[done], history.group[rows][done], cfg.group_correlation
+        )
         if n_eff > 0:
             estimate = product_limit(
                 history.duration[rows], done, weights, rows, history.stopped[rows]
             )
             estimates.append((level, rows, n_eff, estimate))
+            by_id = weights[done]
+            parts.append((estimate, by_id[np.searchsorted(rows[done], estimate.ids)]))
 
     used = np.unique(np.concatenate([rows for _, rows in cohorts]))
     counts = _counts(history, used)
@@ -121,13 +178,33 @@ def prepare(
         )
         return PreparedForecast(cfg, None, refusal)
 
-    shares = _shrinkage_shares([n for _, _, n, _ in estimates], cfg.shrinkage_strength)
+    sizes = [n for _, _, n, _ in estimates]
+    limits = [float("inf")] * len(sizes)
+    if cfg.nearest_evidence != "rows" and not _own_speed_known(context, history, cfg):
+        for i, (level, _, n, _) in enumerate(estimates):
+            if level == "nearest_model":
+                limit = (
+                    len(neighbours) if cfg.nearest_evidence == "models" else cfg.shrinkage_strength
+                )
+                sizes[i], limits[i] = min(n, limit), limit
+    shares = _shrinkage_shares(sizes, cfg.shrinkage_strength)
+    seen_group = context.group in history.group_codes and bool(
+        np.any(history.group[used] == history.group_codes[context.group])
+    )
+    range_correlation = (
+        cfg.range_correlation
+        if cfg.range_scope == "all" or (context.group is not None and not seen_group)
+        else 0.0
+    )
     return PreparedForecast(
         config=cfg,
         prior=mix(
             [(share, e[3]) for share, e in zip(shares, estimates, strict=True)],
             relative_floor=cfg.relative_floor,
             small_sample_floor=cfg.small_sample_floor,
+            row_groups=history.group,
+            group_correlation=cfg.group_correlation,
+            range_correlation=range_correlation,
         ),
         refusal=None,
         levels=tuple(
@@ -142,7 +219,20 @@ def prepare(
         **counts,
         nearest_models=neighbours,
         notes=notes,
+        parts=tuple(parts),
+        evidence_limits=tuple(limits),
     )
+
+
+def _own_speed_known(c: TaskContext, h: History, cfg: PredictorConfig) -> bool:
+    if c.model_id is None or c.stratum is None or c.target_type is None:
+        return False
+    scope = {"target_type": c.target_type, "stratum": c.stratum}
+    if c.task_category is not None:
+        scope["task_category"] = c.task_category
+    rows = h.cohort(h.visible_at(c.as_of), h.position(c.exclude_id), **scope, model_id=c.model_id)
+    own = _profile(h, rows, [])
+    return own is not None and own[0] >= cfg.min_model_observations
 
 
 def _abstain(
@@ -205,6 +295,9 @@ def _select_cohorts(
             notes.append("task category unknown; cohorts span all categories")
         else:
             scope["task_category"] = c.task_category
+        if cfg.same_group_level and c.group in h.group_codes:
+            rows = h.cohort(visible, me, **scope)
+            found.append(("same_group", rows[h.group[rows] == h.group_codes[c.group]]))
         if c.model_id is None:
             notes.append("model unknown")
         else:
@@ -229,8 +322,23 @@ def _select_cohorts(
     if cfg.pool_strata:
         found.append(("global", h.cohort(visible, me, target_type=c.target_type)))
         notes.append("history from other source strata was pooled")
+    if cfg.max_group_rows:
+        found = [
+            (level, rows if level == "same_group" else _limit_groups(h, rows, cfg))
+            for level, rows in found
+        ]
     cohorts = [(level, rows[-cfg.max_cohort_size :]) for level, rows in found if len(rows)]
     return cohorts, neighbours, tuple(notes)
+
+
+def _limit_groups(h: History, rows: Ints, cfg: PredictorConfig) -> Ints:
+    """The most recent rows of each group."""
+    recent = rows[-20 * cfg.max_cohort_size :][::-1]
+    groups = h.group[recent]
+    order = np.argsort(groups, kind="stable")
+    _, start = np.unique(groups[order], return_index=True)
+    rank = np.arange(len(order)) - np.repeat(start, np.diff(np.append(start, len(order))))
+    return np.sort(recent[order[rank < cfg.max_group_rows]])
 
 
 def _nearest_models(
@@ -249,6 +357,8 @@ def _nearest_models(
         own = _profile(h, h.cohort(visible, me, **scope, model_id=c.model_id), [])
         if own is not None and own[0] >= cfg.min_model_observations:
             own_speed = own[1]
+    if own_speed is None and cfg.nearest_needs_own_speed:
+        return ()
     ranked: list[tuple[float, str]] = []
     for label in h.values("model_id"):
         if label == c.model_id:

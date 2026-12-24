@@ -17,7 +17,7 @@ EVALUATOR_VERSION: Final = "baseline-eval-1.0.0"
 QUANTILES: Final = (0.1, 0.2, 0.5, 0.8, 0.9)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class EvalRow:
     record_id: str
     source_id: str
@@ -36,6 +36,8 @@ class EvalRow:
     #: Known at start only.
     numeric: Mapping[str, float] = field(default_factory=dict)
     categorical: Mapping[str, str] = field(default_factory=dict)
+    #: Pseudonymous person or account, where the source has one.
+    actor_key: str | None = None
 
     @property
     def completed(self) -> bool:

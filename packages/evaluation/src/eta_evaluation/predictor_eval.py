@@ -66,6 +66,7 @@ def to_observation(row: EvalRow, cutoff: datetime | None = None) -> Observation:
         duration_seconds=seconds,
         outcome=outcome,
         available_at=known_at,
+        group=row.group_key,
         **_describe(row),
     )
 
@@ -83,7 +84,11 @@ def _describe(row: EvalRow) -> dict[str, Any]:
 
 
 def _prepare(row: EvalRow, history: History, config: PredictorConfig) -> PreparedForecast:
-    return prepare(TaskContext(as_of=row.reference_time, **_describe(row)), history, config)
+    return prepare(
+        TaskContext(as_of=row.reference_time, group=row.group_key, **_describe(row)),
+        history,
+        config,
+    )
 
 
 # --- elapsed-aware baselines ----------------------------------------------------------------------

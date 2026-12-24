@@ -16,6 +16,7 @@ from eta_api.config import get_settings
 from eta_api.db import Database
 from eta_api.models import DataQualityReport, ImportBatch, TrainingSnapshot
 from eta_data_sources import RightsError, load_catalogue
+from eta_evaluation.selection import SCENARIOS
 from sqlalchemy import select
 
 from eta_data_pipeline.attribution import render_attribution
@@ -24,6 +25,7 @@ from eta_data_pipeline.evaluation_runs import run_evaluation, write_report
 from eta_data_pipeline.fixtures import make_fixture
 from eta_data_pipeline.importer import fixture_input, pinned_input, run_import, sync_all
 from eta_data_pipeline.predictor_runs import run_predictor_evaluation, write_predictor_report
+from eta_data_pipeline.selection_runs import render_selection, run_selection, write_selection
 from eta_data_pipeline.snapshots import create_snapshot
 
 FIXTURES_ROOT = Path("tests/fixtures/sources")
@@ -95,6 +97,17 @@ def main(argv: list[str] | None = None) -> int:
         "--max-test-rows", type=int, default=5000, help="outcome-independent subsample per source"
     )
     ep.add_argument("--out", type=Path)
+
+    cs = sub.add_parser(
+        "compare-settings", help="compare predictor settings on the training sessions only"
+    )
+    cs.add_argument("snapshot_id")
+    cs.add_argument("--source", default="uw_syfi_tracelab")
+    cs.add_argument("--settings", type=Path, required=True, help="JSON: name -> config overrides")
+    cs.add_argument("--only", help="comma-separated names from --settings; must include base")
+    cs.add_argument("--scenario", action="append", choices=SCENARIOS)
+    cs.add_argument("--limit", type=int, default=1000, help="rows per origin and checkpoint")
+    cs.add_argument("--out", type=Path, required=True)
 
     a = sub.add_parser("attribution", help="write the rights/attribution manifest")
     a.add_argument("--fixtures", type=Path, default=FIXTURES_ROOT)
@@ -228,6 +241,20 @@ def main(argv: list[str] | None = None) -> int:
                     print(write_predictor_report(run, snap_row, args.out))
                 else:
                     _print(run.results)
+            elif args.cmd == "compare-settings":
+                settings = json.loads(args.settings.read_text())
+                if args.only:
+                    settings = {name: settings[name] for name in args.only.split(",")}
+                result = run_selection(
+                    session,
+                    args.snapshot_id,
+                    source=args.source,
+                    settings=settings,
+                    scenarios=args.scenario or SCENARIOS,
+                    limit=args.limit,
+                )
+                write_selection(result, args.out)
+                print(render_selection([result]))
         return 0
     except RightsError as exc:
         print(f"rights gate: {exc}", file=sys.stderr)

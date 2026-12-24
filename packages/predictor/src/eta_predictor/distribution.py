@@ -23,9 +23,16 @@ _EDGE = 1e-9
 _LOGISTIC = 1.702
 
 
-def effective_sample_size(weights: Floats) -> float:
-    """``sum(w)^2 / sum(w^2)``; 0 when there is no weight."""
+def effective_sample_size(
+    weights: Floats, groups: Ints | None = None, correlation: float = 0.0
+) -> float:
+    """``sum(w)^2 / sum(w^2)``; 0 when there is no weight. With a positive ``correlation``
+    between rows of the same group, the variance of the weighted mean replaces ``sum(w^2)``."""
     square = float(np.sum(weights * weights))
+    if groups is not None and correlation > 0 and len(weights):
+        _, inverse = np.unique(groups, return_inverse=True)
+        totals = np.bincount(inverse, weights=weights)
+        square = (1 - correlation) * square + correlation * float(np.sum(totals * totals))
     return float(np.sum(weights)) ** 2 / square if square > 0 else 0.0
 
 
@@ -90,6 +97,15 @@ class DurationDistribution:
     effective_sample_size: float
     relative_floor: float
     small_sample_floor: float
+    #: Group of each support point, and the assumed correlation within a group.
+    groups: Ints | None = None
+    group_correlation: float = 0.0
+    range_correlation: float = 0.0
+
+    def _range_n(self) -> float:
+        if self.range_correlation > 0:
+            return effective_sample_size(self.mass, self.groups, self.range_correlation)
+        return self.effective_sample_size
 
     def condition(self, elapsed: float) -> DurationDistribution:
         """The same distribution given that the task is still running after ``elapsed``."""
@@ -104,13 +120,18 @@ class DurationDistribution:
             mass=mass / total if total > 0 else mass,
             tail_mass=self.tail_mass / total if total > 0 else 0.0,
             elapsed=elapsed,
-            effective_sample_size=effective_sample_size(mass),
+            effective_sample_size=effective_sample_size(
+                mass,
+                None if self.groups is None else self.groups[keep],
+                self.group_correlation,
+            ),
+            groups=None if self.groups is None else self.groups[keep],
         )
 
     def _positions(self) -> Floats:
         """Plotting positions; equal weights give ``k / (n + 1)``, so that a future duration
         falls below the k-th smallest of n with exactly that expected probability."""
-        n = self.effective_sample_size
+        n = self._range_n()
         centre = np.cumsum(self.mass) - self.mass / 2
         return np.asarray((centre * n + 0.5) / (n + 1), dtype=np.float64)
 
@@ -123,7 +144,7 @@ class DurationDistribution:
 
     def _floored(self, q: Floats, raw: Floats, median: float) -> Floats:
         """Widen around the median; never narrows, never crosses it, keeps monotonicity."""
-        n = max(self.effective_sample_size, 1.0)
+        n = max(self._range_n(), 1.0)
         sigma = max(self.relative_floor, self.small_sample_floor / math.sqrt(n))
         z = np.log(q / (1 - q)) / _LOGISTIC
         upper = median + (median + self.elapsed) * np.expm1(sigma * z)
@@ -178,6 +199,9 @@ def mix(
     *,
     relative_floor: float,
     small_sample_floor: float,
+    row_groups: Ints | None = None,
+    group_correlation: float = 0.0,
+    range_correlation: float = 0.0,
 ) -> DurationDistribution:
     """Pool cohort estimates. Observations shared by nested cohorts are merged by id, so the
     effective sample size counts each execution once."""
@@ -188,12 +212,16 @@ def mix(
     merged = np.bincount(inverse, weights=mass, minlength=len(first)).astype(np.float64)
     support = durations[first]
     order = np.lexsort((ids[first], support))
+    groups = None if row_groups is None else row_groups[ids[first]]
     return DurationDistribution(
         support=support[order],
         mass=merged[order],
         tail_mass=float(sum(share * c.tail_mass for share, c in components)),
         elapsed=0.0,
-        effective_sample_size=effective_sample_size(merged),
+        effective_sample_size=effective_sample_size(merged, groups, group_correlation),
         relative_floor=relative_floor,
         small_sample_floor=small_sample_floor,
+        groups=None if groups is None else groups[order],
+        group_correlation=group_correlation,
+        range_correlation=range_correlation,
     )

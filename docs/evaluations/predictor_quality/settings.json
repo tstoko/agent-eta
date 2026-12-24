@@ -1,0 +1,123 @@
+{
+ "base": {},
+ "never_nearest": {
+  "nearest_models": 0
+ },
+ "nearest_if_own_speed": {
+  "nearest_needs_own_speed": true
+ },
+ "nearest_counts_models": {
+  "nearest_evidence": "models"
+ },
+ "nearest_half": {
+  "nearest_evidence": "half"
+ },
+ "cap5k": {
+  "max_cohort_size": 5000
+ },
+ "cap10k": {
+  "max_cohort_size": 10000
+ },
+ "cap20k": {
+  "max_cohort_size": 20000
+ },
+ "cap20k_half_life_7": {
+  "max_cohort_size": 20000,
+  "recency_half_life_days": 7
+ },
+ "cap20k_half_life_14": {
+  "max_cohort_size": 20000,
+  "recency_half_life_days": 14
+ },
+ "session_rows_100": {
+  "max_group_rows": 100
+ },
+ "session_rows_200": {
+  "max_group_rows": 200
+ },
+ "same_session": {
+  "same_group_level": true
+ },
+ "new_session_range_0.1": {
+  "range_correlation": 0.1
+ },
+ "new_session_range_0.3": {
+  "range_correlation": 0.3
+ },
+ "range_all_0.1": {
+  "range_correlation": 0.1,
+  "range_scope": "all"
+ },
+ "neff_rho0.1": {
+  "group_correlation": 0.1
+ },
+ "neff_rho0.3": {
+  "group_correlation": 0.3
+ },
+ "neff_rho1": {
+  "group_correlation": 1.0
+ },
+ "balance0.5": {
+  "group_balance": 0.5
+ },
+ "balance1": {
+  "group_balance": 1.0
+ },
+ "no_kernel": {
+  "temperature": 1000000000.0
+ },
+ "condition_first": {
+  "condition_first": true
+ },
+ "own": {
+  "same_group_level": true,
+  "condition_first": true
+ },
+ "own_session_rows_100": {
+  "same_group_level": true,
+  "condition_first": true,
+  "max_group_rows": 100
+ },
+ "own_session_rows_200": {
+  "same_group_level": true,
+  "condition_first": true,
+  "max_group_rows": 200
+ },
+ "own_cap5k": {
+  "same_group_level": true,
+  "condition_first": true,
+  "max_cohort_size": 5000
+ },
+ "own_cap10k": {
+  "same_group_level": true,
+  "condition_first": true,
+  "max_cohort_size": 10000
+ },
+ "own_cap20k": {
+  "same_group_level": true,
+  "condition_first": true,
+  "max_cohort_size": 20000
+ },
+ "own_nearest_counts_models": {
+  "same_group_level": true,
+  "condition_first": true,
+  "nearest_evidence": "models"
+ },
+ "own_nearest_half": {
+  "same_group_level": true,
+  "condition_first": true,
+  "nearest_evidence": "half"
+ },
+ "own_nearest_half_cap5k": {
+  "same_group_level": true,
+  "condition_first": true,
+  "nearest_evidence": "half",
+  "max_cohort_size": 5000
+ },
+ "own_nearest_half_cap20k": {
+  "same_group_level": true,
+  "condition_first": true,
+  "nearest_evidence": "half",
+  "max_cohort_size": 20000
+ }
+}

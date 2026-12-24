@@ -58,6 +58,16 @@ class History:
             key: np.array([log_magnitude(o.numeric.get(key)) for o in self._rows])
             for key in sorted({k for o in self._rows for k in o.numeric})
         }
+        labels: dict[str, int] = {}
+        #: Same number for related rows; a row without a group is its own group.
+        self.group_codes = labels
+        self.group: Ints = np.array(
+            [
+                -1 - i if o.group is None else labels.setdefault(o.group, len(labels))
+                for i, o in enumerate(self._rows)
+            ],
+            dtype=np.int64,
+        )
         self._cohorts: dict[tuple[tuple[str, int], ...], Ints] = {}
         #: Memo of measured model profiles, keyed by the rows they summarise.
         self.profiles: dict[tuple[bytes, tuple[str, ...]], Profile | None] = {}
