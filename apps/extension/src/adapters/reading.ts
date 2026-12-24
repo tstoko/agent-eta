@@ -2,8 +2,9 @@
 import { cleanModelLabel } from "../core/modelLabel.ts";
 import { SIGNAL_NAMES, type PageLook, type SignalName, type SiteProfile } from "./types.ts";
 
+/** An open menu may mark the whole page as `aria-hidden`, so only the element's own mark counts. */
 export function isShown(element: Element): boolean {
-  if (element.closest('[hidden], [aria-hidden="true"]')) return false;
+  if (element.closest("[hidden]") || element.getAttribute("aria-hidden") === "true") return false;
   return typeof element.checkVisibility === "function" ? element.checkVisibility() : true;
 }
 

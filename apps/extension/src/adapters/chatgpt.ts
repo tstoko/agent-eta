@@ -22,7 +22,12 @@ export const chatgpt: SiteProfile = {
     ],
     stop_control: [
       { id: "testid", selector: '[data-testid="stop-button"]' },
-      { id: "aria", selector: 'button[aria-label^="Stop" i]' },
+      {
+        id: "aria",
+        // Not every "Stop …": dictation and screen sharing have such buttons as well.
+        selector:
+          'button:is([aria-label="Stop" i], [aria-label="Stop streaming" i], [aria-label="Stop generating" i], [aria-label="Stop response" i], [aria-label="Stop answering" i])',
+      },
     ],
     streaming: [
       { id: "class", selector: ".result-streaming" },

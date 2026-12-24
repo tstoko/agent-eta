@@ -59,6 +59,9 @@ agreement and then for the browser's permission for that server. The hash stays 
 The popup exports everything as JSON and deletes single responses or all of them. Deleting does not reach a server that
 already received events.
 
+If the same conversation is open in two tabs, only the tab that sent the request reports it. When that tab is closed first, the
+end stays unknown.
+
 **Not possible by design:** seeing hidden tool calls, tokens or the real model behind a label; timing responses in other
 browsers or apps; acting on the page.
 

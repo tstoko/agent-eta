@@ -6,7 +6,7 @@ import { Background, type Platform } from "../src/background/service.ts";
 import { SyncEngine } from "../src/background/sync.ts";
 import type { CanonicalEvent, EventStatus, EventType } from "../src/core/events.ts";
 import type { TaskRecord } from "../src/core/tasks.ts";
-import type { PageCommand } from "../src/messages.ts";
+import type { PageCommand, PageRequest } from "../src/messages.ts";
 import { IndexedDbStore } from "../src/storage/indexeddb.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../src/storage/settings.ts";
 import { idFactory, rawEvent, testId } from "./support.ts";
@@ -456,6 +456,20 @@ describe("the user's control over the data", () => {
     const other = rawEvent({ task_id: testId("task", 5), source_name: "browser-extension/claude" });
     await browser.worker.page({ type: "page/events", pageId: "p", events: [other] }, TAB);
     expect(await browser.store().task(testId("task", 5))).toBeNull();
+  });
+
+  test("status reports of a page are reduced to known values", async () => {
+    await browser.task(1, [START]);
+    const send = (message: object) => browser.worker.page(message as PageRequest, TAB);
+    const pageId = "page-1";
+    const health = { status: "SECRET", missing: ["SECRET", "composer"], note: "SECRET" };
+    await send({ type: "page/health", pageId, health });
+    const taskId = testId("task", 1);
+    const seen = { taskId, lastObservedAt: T0 + 1000, visibleSeconds: 1, interrupted: "SECRET" };
+    await send({ type: "page/seen", pageId, ...seen });
+    await send({ type: "page/detached", pageId, detached: { ...seen, reason: "SECRET" } });
+    expect(await dump(browser.factory)).not.toContain("SECRET");
+    expect(await browser.record(1)).toMatchObject({ detached: "page_closed", interrupted: null });
   });
 
   test("state for the popup counts only verified durations as timed", async () => {

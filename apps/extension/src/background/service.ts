@@ -5,6 +5,8 @@
 import type { ForecastFunction } from "@agent-eta/local-predictor";
 import { SITES } from "../adapters/index.ts";
 import type { Conversation, Detached } from "../adapters/browserAdapter.ts";
+import { HEALTH_STATUSES, SIGNAL_NAMES } from "../adapters/types.ts";
+import { DETACH_REASONS, INTERRUPTIONS } from "../core/detector.ts";
 import type { Diagnostics } from "../adapters/diagnostics.ts";
 import {
   SITE_IDS,
@@ -113,7 +115,10 @@ export class Background {
         return this.#inOrder(() => this.#forecast(request.taskId));
       case "page/health":
         await this.#store.setMeta(healthKey(from.site), {
-          report: request.health,
+          report: {
+            status: known(HEALTH_STATUSES, request.health.status) ?? "starting",
+            missing: SIGNAL_NAMES.filter((name) => request.health.missing.includes(name)),
+          },
           adapterVersion: SITES[from.site].adapterVersion,
           at: this.#platform.now(),
         });
@@ -225,7 +230,8 @@ export class Background {
       {
         events: [],
         patch: {
-          ...change,
+          visibleSeconds: change.visibleSeconds,
+          interrupted: known(INTERRUPTIONS, change.interrupted),
           owner,
           lastObservedAt: Math.max(task.lastObservedAt, change.lastObservedAt),
         },
@@ -237,7 +243,8 @@ export class Background {
   async #detach(detached: Detached, owner: Owner): Promise<void> {
     const task = await this.#store.task(detached.taskId);
     if (task?.status !== "running" || task.owner?.pageId !== owner.pageId) return;
-    const { lastObservedAt, visibleSeconds, interrupted, reason } = detached;
+    const { lastObservedAt, visibleSeconds } = detached;
+    if (!Number.isFinite(lastObservedAt) || !Number.isFinite(visibleSeconds)) return;
     await this.#store.write(
       task.taskId,
       {
@@ -245,8 +252,8 @@ export class Background {
         patch: {
           lastObservedAt: Math.max(task.lastObservedAt, lastObservedAt),
           visibleSeconds,
-          interrupted,
-          detached: reason,
+          interrupted: known(INTERRUPTIONS, detached.interrupted),
+          detached: known(DETACH_REASONS, detached.reason) ?? "page_closed",
           owner: null,
         },
       },
@@ -498,6 +505,10 @@ export class Background {
     await this.#sync.flush();
   }
 }
+
+/** The value if it is one of the listed ones: pages cannot store free text. */
+const known = <T>(list: readonly T[], value: unknown): T | null =>
+  list.find((entry) => entry === value) ?? null;
 
 /** Which tab reported a task and whether it is sent somewhere concerns only this browser. */
 function exportTask(task: TaskRecord): ExportedTask {

@@ -59,7 +59,8 @@ export interface SiteProfile {
   turnPosition?(turn: Element): number | null;
 }
 
-export type HealthStatus = "starting" | "ok" | "degraded" | "broken";
+export const HEALTH_STATUSES = ["starting", "ok", "degraded", "broken"] as const;
+export type HealthStatus = (typeof HEALTH_STATUSES)[number];
 
 export interface HealthReport {
   status: HealthStatus;

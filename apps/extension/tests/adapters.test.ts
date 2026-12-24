@@ -290,6 +290,30 @@ describe.each(["chatgpt", "claude"] as const)("%s adapter on synthetic pages", (
     expect(tab.types).toEqual(DONE);
   });
 
+  test("an open menu that hides the page from screen readers ends nothing", async () => {
+    const tab = await new Tab(site).open();
+    await tab.send();
+    await tab.stream(2);
+    const root = tab.document.querySelector("#fake-page");
+    root?.setAttribute("aria-hidden", "true");
+    await tab.wait(20);
+    expect(tab.adapter.view().detector.phase).toBe("running");
+    root?.removeAttribute("aria-hidden");
+    tab.page.finish();
+    await tab.wait(3);
+    expect(tab.types).toEqual(DONE);
+  });
+
+  test("another button that stops something is not an answer in progress", async () => {
+    const tab = await new Tab(site, { path: paths.one, turns: 1 }).open();
+    const button = tab.document.createElement("button");
+    button.setAttribute("aria-label", "Stop dictation");
+    tab.document.querySelector("main")?.append(button);
+    await tab.wait(5);
+    expect(tab.events).toEqual([]);
+    expect(tab.adapter.view().detector.phase).toBe("idle");
+  });
+
   test("two tabs do not affect each other", async () => {
     const one = await new Tab(site, { path: paths.one, turns: 1 }).open();
     const two = await new Tab(site, { path: paths.two, turns: 1 }).open();

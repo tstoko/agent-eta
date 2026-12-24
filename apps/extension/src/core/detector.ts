@@ -39,9 +39,11 @@ export interface PageReading {
   broken: boolean;
 }
 
-export type Interruption = "observation_gap" | "clock_changed";
+export const INTERRUPTIONS = ["observation_gap", "clock_changed"] as const;
+export type Interruption = (typeof INTERRUPTIONS)[number];
 export type LeaveReason = "navigated_away" | "page_closed";
-export type DetachReason = LeaveReason | "conversation_not_shown";
+export const DETACH_REASONS = ["navigated_away", "page_closed", "conversation_not_shown"] as const;
+export type DetachReason = (typeof DETACH_REASONS)[number];
 
 /** A task that was left open and may still be in progress. */
 export interface ResumableTask {
