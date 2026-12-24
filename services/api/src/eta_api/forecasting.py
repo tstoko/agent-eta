@@ -10,7 +10,8 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
-from typing import Any, Final, Literal
+from threading import Lock
+from typing import Any, Final, Literal, cast
 from uuid import uuid4
 
 from eta_evaluation import forecast_metrics
@@ -24,6 +25,7 @@ from eta_predictor import (
     forecast,
 )
 from eta_schemas import TERMINAL_STATUSES
+from fastapi.encoders import jsonable_encoder as jsonable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -34,6 +36,10 @@ from eta_api.models import Prediction, Task
 STORED_QUANTILES: Final = (0.1, 0.2, 0.5, 0.8, 0.9)
 HISTORY_SCOPE: Final = "workspace"
 CONFIG: Final = PredictorConfig()
+#: Forecasts are CPU-bound, so threads gain nothing from overlapping. On SQLite they lose a lot:
+#: it hands over the interpreter lock on every row, and eight overlapping forecasts took about
+#: six times longer than eight in a row.
+ONE_AT_A_TIME: Final = Lock()
 
 #: Evidence needed before a forecast is labelled better than "limited history".
 _MEDIUM_MIN_SCORED = 30
@@ -46,7 +52,7 @@ CALIBRATION_LIMIT = 20_000
 _CONFIDENCE_LIMIT = 500
 
 #: Said out loud whenever the most relevant history was missing.
-_FALLBACK_NOTES: Final = {
+FALLBACK_NOTES: Final = {
     "nearest_model": "too little history for this model; based on other models with a similar "
     "measured workload",
     "target_type": "too little closely matching history; based on tasks of the same type, "
@@ -92,7 +98,7 @@ def timing_at(task: Task, now: datetime) -> Timing:
     return Timing(active, waiting, blocked, ahead)
 
 
-def _describe(task: Task) -> dict[str, Any]:
+def describe(task: Task) -> dict[str, Any]:
     """Predictor features of a task; only values known when its attempt started."""
     features = dict(task.start_features or {})
     tool = features.pop("tool_name", None)
@@ -136,32 +142,77 @@ def _observation(task: Task, now: datetime, stale_after: float) -> Observation |
         duration_seconds=seconds,
         outcome=outcome,
         available_at=known_at,
-        **_describe(task),
+        **describe(task),
     )
 
 
-def load_history(session: Session, task: Task, now: datetime, settings: Settings) -> History:
-    """Most recent tasks of the same workspace and target type."""
-    if task.task_type is None:
-        return History([])
-    rows = session.scalars(
-        select(Task)
-        .where(
-            Task.workspace_id == task.workspace_id,
-            Task.task_type == task.task_type,
-            Task.started_at.is_not(None),
+#: Everything ``_observation`` looks at. Reading plain rows takes a fraction of the time of loading
+#: whole ``Task`` objects, and this is most of the work of a forecast.
+_HISTORY_COLUMNS: Final = tuple(
+    getattr(Task, name)
+    for name in (
+        "task_id",
+        "task_type",
+        "status",
+        "attempt",
+        "started_at",
+        "finished_at",
+        "last_event_at",
+        "active_seconds",
+        "waiting_seconds",
+        "blocked_seconds",
+        "active_since",
+        "idle_since",
+        "start_features",
+        "source_type",
+        "source_name",
+        "task_category",
+        "provider",
+        "model_id",
+    )
+)
+
+
+class Histories:
+    """The workspace's own past tasks as of one moment, one ``History`` per target type.
+
+    Forecasting a workflow asks for the same types again and again; each is read once.
+    """
+
+    def __init__(
+        self, session: Session, workspace_id: str, now: datetime, settings: Settings
+    ) -> None:
+        self._session, self._workspace_id = session, workspace_id
+        self._now, self.settings = now, settings
+        self._loaded: dict[str | None, History] = {None: History([])}
+
+    def of(self, task_type: str | None) -> History:
+        if task_type not in self._loaded:
+            self._loaded[task_type] = self._load(task_type)
+        return self._loaded[task_type]
+
+    def _load(self, task_type: str | None) -> History:
+        """Most recent started tasks of the type."""
+        rows = self._session.execute(
+            select(*_HISTORY_COLUMNS)
+            .where(
+                Task.workspace_id == self._workspace_id,
+                Task.task_type == task_type,
+                Task.started_at.is_not(None),
+            )
+            .order_by(Task.last_event_at.desc(), Task.task_id)
+            .limit(self.settings.forecast_history_limit)
         )
-        .order_by(Task.last_event_at.desc(), Task.task_id)
-        .limit(settings.forecast_history_limit)
-    )
-    found = (_observation(t, now, settings.stale_task_seconds) for t in rows)
-    return History(o for o in found if o is not None)
+        # A row has the attributes of a task under the same names.
+        tasks = (cast(Task, row) for row in rows)
+        found = (_observation(t, self._now, self.settings.stale_task_seconds) for t in tasks)
+        return History(o for o in found if o is not None)
 
 
 # --- forecast ------------------------------------------------------------------------------------
 
 
-def _finish_at(now: datetime, seconds: float | None) -> datetime | None:
+def time_at(now: datetime, seconds: float | None) -> datetime | None:
     if seconds is None:
         return None
     try:
@@ -170,9 +221,13 @@ def _finish_at(now: datetime, seconds: float | None) -> datetime | None:
         return None
 
 
-def _confidence(session: Session, task: Task, f: Forecast) -> tuple[str, str]:
-    if f.distribution is None:
-        return "none", "no forecast: " + (f.detail or "unknown").replace("_", " ")
+def _confidence(
+    session: Session, task: Task, f: Forecast, reason: str | None, detail: str | None
+) -> tuple[str, str]:
+    """Judged by how earlier forecasts of the same kind turned out: a forecast of a task that
+    still has to start also depends on its workflow, so the two kinds are not mixed."""
+    if f.distribution is None or reason in ("blocked", "insufficient_history"):
+        return "none", "no forecast: " + (detail or f.detail or "unknown").replace("_", " ")
     size = (
         f"{f.n_completed} comparable completed tasks "
         f"(effective sample size {f.effective_sample_size:.1f}, cohort {f.cohort_level})"
@@ -180,7 +235,8 @@ def _confidence(session: Session, task: Task, f: Forecast) -> tuple[str, str]:
     rows, _ = _read_predictions(
         session, task.workspace_id, task.task_type, task.source_type, _CONFIDENCE_LIMIT
     )
-    pairs, _ = _score(rows, "first")
+    running = task.status == "running"
+    pairs, _ = _score((r for r in rows if (r[0].status == "running") == running), "first")
     metrics = forecast_metrics((actual, _quantiles(p)) for p, actual in pairs)
     p80 = metrics["quantiles"].get("p80") if metrics else None
     if p80 is None or p80["n"] < _MEDIUM_MIN_SCORED:
@@ -196,10 +252,50 @@ def _confidence(session: Session, task: Task, f: Forecast) -> tuple[str, str]:
     return "limited_history", f"broad uncertainty; {size}; {measured}"
 
 
+def has_not_started(task: Task) -> bool:
+    return task.started_at is None and task.status != "running"
+
+
+def predict(task: Task, histories: Histories, now: datetime) -> Forecast:
+    """Remaining active time of the task's current attempt."""
+    context = TaskContext(
+        target_type=task.task_type,
+        as_of=now,
+        elapsed_active_seconds=0.0 if has_not_started(task) else timing_at(task, now).active,
+        exclude_id=task.task_id,
+        **describe(task),
+    )
+    return forecast(context, histories.of(task.task_type), CONFIG)
+
+
+@dataclass(frozen=True)
+class Schedule:
+    """When a task that is not running will start and finish, according to its workflow graph.
+
+    ``start`` and ``finish`` are seconds from now per quantile.
+    """
+
+    start: dict[float, float | None]
+    finish: dict[float, float | None]
+    reason: str | None
+    detail: str | None
+    waiting_for: list[dict[str, Any]]
+    limited_by: list[dict[str, Any]]
+    assumptions: list[str]
+
+
 def forecast_task(
-    session: Session, task: Task, quantiles: Sequence[float], now: datetime, settings: Settings
+    session: Session,
+    task: Task,
+    quantiles: Sequence[float],
+    now: datetime,
+    histories: Histories,
+    schedule: Schedule | None = None,
 ) -> dict[str, Any]:
-    """Forecast one task and store the snapshot. Returns the response fields."""
+    """Forecast one task and store the snapshot. Returns the response fields.
+
+    ``schedule`` supplies start and finish times of a task that is not running.
+    """
     timing = timing_at(task, now)
     names = [quantile_name(q) for q in quantiles]
     empty: dict[str, float | None] = dict.fromkeys(names)
@@ -216,6 +312,8 @@ def forecast_task(
         "actual_finished_at": task.finished_at if task.status in _TERMINAL else None,
         "source_type": task.source_type,
         "history_scope": HISTORY_SCOPE,
+        "waiting_for": [],
+        "limited_by": [],
     }
     if task.status in _TERMINAL:
         finished = Forecast(None, None, None, None, (), 0.0, 0, 0, 0)
@@ -235,33 +333,35 @@ def forecast_task(
             "prediction_id": None,
         }
 
-    not_started = task.started_at is None and task.status != "running"
-    description = _describe(task)
-    context = TaskContext(
-        target_type=task.task_type,
-        as_of=now,
-        elapsed_active_seconds=0.0 if not_started else timing.active,
-        exclude_id=task.task_id,
-        **description,
-    )
-    f = forecast(context, load_history(session, task, now, settings), CONFIG)
+    not_started = has_not_started(task)
+    description = describe(task)
+    f = predict(task, histories, now)
     wanted = sorted({*STORED_QUANTILES, *quantiles})
     active = {quantile_name(q): v for q, v in f.remaining(wanted).items()}
 
     reason: str | None = f.reason
     detail = f.detail
     assumptions = ["time to completion if this attempt completes successfully"]
-    if f.distribution is not None and task.status != "running":
+    if schedule is not None:
+        reason, detail = schedule.reason, schedule.detail
+        assumptions = list(schedule.assumptions)
+    elif f.distribution is not None and task.status != "running":
         reason, detail = "unknown", _not_running(task.status, not_started)
         assumptions.append("active time only; when execution (re)starts is not predicted")
     elif f.distribution is not None:
         assumptions.append("no further waiting or blocked time")
-    if f.cohort_level in _FALLBACK_NOTES:
-        assumptions.append(_FALLBACK_NOTES[f.cohort_level])
+    if f.cohort_level in FALLBACK_NOTES:
+        assumptions.append(FALLBACK_NOTES[f.cohort_level])
     if timing.clock_ahead:
         assumptions.append("the client clock is ahead of the server; elapsed time counted as zero")
-    remaining = active if reason is None else dict.fromkeys(active)
-    label, why = _confidence(session, task, f)
+    start: dict[str, float | None] = dict.fromkeys(active)
+    if schedule is not None:
+        start = {quantile_name(q): schedule.start.get(q) for q in wanted}
+        remaining = {quantile_name(q): schedule.finish.get(q) for q in wanted}
+        out |= {"waiting_for": schedule.waiting_for, "limited_by": schedule.limited_by}
+    else:
+        remaining = active if reason is None else dict.fromkeys(active)
+    label, why = _confidence(session, task, f, reason, detail)
 
     snapshot = Prediction(
         prediction_id=str(uuid4()),
@@ -275,10 +375,12 @@ def forecast_task(
         task_category=description["task_category"],
         provider=task.provider,
         model_id=task.model_id,
-        elapsed_active_seconds=context.elapsed_active_seconds,
+        elapsed_active_seconds=0.0 if not_started else timing.active,
         waiting_seconds=timing.waiting,
         blocked_seconds=timing.blocked,
         remaining_seconds=remaining,
+        start_seconds=start if schedule is not None else None,
+        waiting_for=jsonable(schedule.waiting_for) if schedule is not None else None,
         active_remaining_seconds=active,
         reason=reason,
         reason_detail=detail,
@@ -294,7 +396,8 @@ def forecast_task(
     session.add(snapshot)
     session.commit()
     return out | {
-        "predicted_finish_at": {n: _finish_at(now, remaining[n]) for n in names},
+        "predicted_start_at": {n: time_at(now, start[n]) for n in names},
+        "predicted_finish_at": {n: time_at(now, remaining[n]) for n in names},
         "remaining_seconds": {n: remaining[n] for n in names},
         "active_remaining_seconds": {n: active[n] for n in names},
         "reason": reason,
@@ -330,7 +433,8 @@ def _cohort(f: Forecast) -> dict[str, Any]:
 # --- calibration ---------------------------------------------------------------------------------
 
 _Row = tuple[Prediction, Task]
-_SEGMENTS = ("source_type", "task_category", "provider", "model_id")
+#: ``status`` is the task's status when the forecast was made.
+_SEGMENTS = ("source_type", "task_category", "provider", "model_id", "status")
 
 
 def _quantiles(p: Prediction) -> dict[float, float | None]:

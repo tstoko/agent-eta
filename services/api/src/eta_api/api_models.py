@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from eta_schemas import Identifier
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from eta_api.graphs import GraphDependency, GraphPool, GraphTask
 
 
 class IngestItem(BaseModel):
@@ -131,6 +134,31 @@ QuantileSeconds = dict[str, float | None]
 QuantileTimes = dict[str, datetime | None]
 
 
+Reason = Literal["insufficient_history", "unknown", "blocked", "finished"]
+
+
+class TaskRef(BaseModel):
+    """A task of the run, a declared step that has not been reported yet (``task_id`` null), or
+    a task that belongs to no declared step (``task_key`` null)."""
+
+    task_id: str | None = None
+    task_key: str | None = None
+
+
+class UpstreamOut(TaskRef):
+    status: str
+    predicted_finish_at: QuantileTimes
+
+
+class LimitOut(TaskRef):
+    """A task because of which some or all quantiles are null."""
+
+    reason: Literal["insufficient_history", "unknown", "blocked"]
+    reason_detail: str
+    #: Share of simulated schedules without a known time because of it.
+    share: float
+
+
 class TaskForecastOut(BaseModel):
     """``pNN`` is the NN-th percentile: under the stated assumptions NN% of comparable
     executions finish by then. Null quantiles are outside what history supports."""
@@ -140,10 +168,11 @@ class TaskForecastOut(BaseModel):
     as_of: datetime
     status: str
     attempt: int
-    #: Always null for now: start times of dependent tasks need the workflow forecast (M3).
+    #: When execution (re)starts, for a task whose workflow graph determines it. Null for a
+    #: running task.
     predicted_start_at: QuantileTimes
     predicted_finish_at: QuantileTimes
-    #: Wall-clock seconds until completion.
+    #: Wall-clock seconds until completion, including any time spent waiting to start.
     remaining_seconds: QuantileSeconds
     #: Active execution seconds left, excluding any waiting or blocked time.
     active_remaining_seconds: QuantileSeconds
@@ -151,8 +180,12 @@ class TaskForecastOut(BaseModel):
     waiting_seconds: float
     blocked_seconds: float
     #: Why ``remaining_seconds`` is null; null when a forecast is given.
-    reason: Literal["insufficient_history", "unknown", "finished"] | None
+    reason: Reason | None
     reason_detail: str | None
+    #: Unfinished tasks it depends on, and when each is expected to finish.
+    waiting_for: list[UpstreamOut]
+    #: Origins of null quantiles in a workflow-based forecast.
+    limited_by: list[LimitOut]
     actual_finished_at: datetime | None
     method: str
     predictor_version: str
@@ -217,3 +250,183 @@ class CalibrationOut(BaseModel):
     definitions: dict[str, str]
     #: Target types are never pooled.
     target_types: dict[str, TargetCalibration]
+
+
+class WorkflowTaskState(TaskRef):
+    #: Declared in the graph, but not reported in this run so far.
+    planned: bool
+    target_type: str | None
+    status: str
+    attempt: int
+    agent_id: str | None
+    parent_task_id: str | None
+    resource_pool: str | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    #: False for work nested in an open task, cancelled tasks and overtaken steps.
+    counts_towards_completion: bool
+
+
+class WorkflowTaskForecast(WorkflowTaskState):
+    predicted_start_at: QuantileTimes
+    predicted_finish_at: QuantileTimes
+    #: Wall-clock seconds until it finishes, including any wait to start.
+    remaining_seconds: QuantileSeconds
+    waiting_for: list[UpstreamOut] = []
+    #: Share of schedules in which it waits for a slot after its dependencies have finished.
+    slot_wait_share: float = 0.0
+    #: Share of schedules in which it is on a path that delays the workflow, including delays
+    #: passed on by a resource slot.
+    criticality: float = 0.0
+    #: Mean seconds it contributes to that path.
+    critical_seconds: float = 0.0
+    #: Share of schedules in which its finish is known.
+    support: float = 0.0
+    reason: Reason | None = None
+    reason_detail: str | None = None
+    limited_by: list[LimitOut] = []
+    effective_sample_size: float = 0.0
+    cohort_level: str | None = None
+
+
+class WorkflowDependencyOut(BaseModel):
+    upstream: TaskRef
+    downstream: TaskRef
+    type: Literal["finish_to_start"] = "finish_to_start"
+    #: Declared for the workflow, or reported by events of this run.
+    source: Literal["graph", "event"]
+    provenance: Literal["declared", "framework_trace", "inferred_low_confidence"]
+    #: Only declared dependencies constrain the schedule.
+    constrains: bool
+
+
+class BottleneckOut(TaskRef):
+    criticality: float
+    critical_seconds: float
+
+
+class CriticalPathOut(BaseModel):
+    """The most frequent set of delaying tasks, in starting order."""
+
+    tasks: list[TaskRef] = []
+    share: float = 0.0
+
+
+class ForecastChange(TaskRef):
+    kind: Literal[
+        "first_forecast",
+        "time_elapsed",
+        "task_added",
+        "task_removed",
+        "task_reported",
+        "task_status",
+        "task_overtaken",
+        "pool_changed",
+        "dependency_added",
+        "dependency_removed",
+        "capacity_changed",
+        "graph_revised",
+        "history_changed",
+        "version_changed",
+    ]
+    detail: str
+
+
+class PreviousForecast(BaseModel):
+    forecast_id: str
+    as_of: datetime
+    predicted_finish_at: QuantileTimes
+
+
+class WorkflowForecastOut(BaseModel):
+    """When one run of a workflow completes, from simulated schedules of its remaining tasks.
+
+    ``pNN`` is the NN-th percentile of the simulated completion, not a sum of per-task
+    percentiles. A quantile is null when it falls among schedules without a known time; without a
+    known median all are null and ``reason`` says why.
+    """
+
+    #: Stored snapshot; null when there was nothing to forecast.
+    forecast_id: str | None = None
+    target_type: Literal["workflow"] = "workflow"
+    workflow_id: str
+    #: The one run this forecast is about; null if the workflow has none.
+    run_id: str | None
+    #: Status of the run.
+    status: str | None
+    as_of: datetime
+    #: Declared graph used; 0 if there is none.
+    graph_revision: int
+    predicted_finish_at: QuantileTimes
+    remaining_seconds: QuantileSeconds
+    #: Share of simulated schedules with a known completion.
+    support: float = 0.0
+    reason: Reason | None = None
+    reason_detail: str | None = None
+    limited_by: list[LimitOut] = []
+    actual_finished_at: datetime | None = None
+    tasks: list[WorkflowTaskForecast] = []
+    dependencies: list[WorkflowDependencyOut] = []
+    #: Finished tasks outside the graph that are not listed.
+    omitted_finished_tasks: int = 0
+    #: Tasks most likely to delay the completion, first by criticality, then by contributed time.
+    bottlenecks: list[BottleneckOut] = []
+    critical_path: CriticalPathOut = CriticalPathOut()
+    #: Why this forecast differs from the previous one of the same run.
+    changes: list[ForecastChange] = []
+    #: Unfinished tasks whose own forecast those changes can have moved.
+    affected_tasks: list[TaskRef] = []
+    previous: PreviousForecast | None = None
+    #: Movement of the predicted P50 finish time since then; positive is later.
+    p50_shift_seconds: float | None = None
+    confidence_label: Literal["none", "limited_history"] = "none"
+    confidence_reason: str
+    assumptions: list[str] = []
+    simulated_runs: int = 0
+    seed: int | None = None
+    method: str
+    #: How each task's own duration was estimated.
+    duration_method: str
+    simulator_version: str
+    predictor_version: str
+
+
+class WorkflowCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: Generated when left out.
+    workflow_id: Identifier | None = None
+    name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+
+
+class WorkflowOut(BaseModel):
+    workflow_id: str
+    name: str
+    #: Current graph revision; 0 while no graph is declared.
+    revision: int
+
+
+class WorkflowGraphOut(WorkflowOut):
+    tasks: list[GraphTask]
+    dependencies: list[GraphDependency]
+    pools: list[GraphPool]
+    created_at: datetime | None
+
+
+class WorkflowGraphPut(WorkflowGraphOut):
+    #: False when the graph was identical to the current revision and nothing was stored.
+    changed: bool
+
+
+class WorkflowDetail(BaseModel):
+    workflow_id: str
+    name: str
+    #: The declared graph; null if this workflow is only known from events.
+    graph: WorkflowGraphOut | None
+    #: The selected run (default: the one that started last); null if there is none.
+    run: RunOut | None
+    tasks: list[WorkflowTaskState]
+    dependencies: list[WorkflowDependencyOut]
+    omitted_finished_tasks: int
+    #: Last stored forecast of this run. Reading it does not compute a new one.
+    latest_forecast: WorkflowForecastOut | None

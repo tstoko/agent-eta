@@ -15,6 +15,7 @@ members = [
     "eta-evaluation",
     "eta-predictor",
     "eta-schemas",
+    "eta-workflow",
     "universal-eta",
 ]
 
@@ -29,6 +30,7 @@ dependencies = [
     { name = "eta-evaluation" },
     { name = "eta-predictor" },
     { name = "eta-schemas" },
+    { name = "eta-workflow" },
     { name = "universal-eta" },
 ]
 
@@ -48,6 +50,7 @@ requires-dist = [
     { name = "eta-evaluation", editable = "packages/evaluation" },
     { name = "eta-predictor", editable = "packages/predictor" },
     { name = "eta-schemas", editable = "packages/schemas" },
+    { name = "eta-workflow", editable = "packages/workflow" },
     { name = "universal-eta", editable = "packages/py_sdk" },
 ]
 
@@ -204,6 +207,7 @@ dependencies = [
     { name = "eta-evaluation" },
     { name = "eta-predictor" },
     { name = "eta-schemas" },
+    { name = "eta-workflow" },
     { name = "fastapi" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic-settings" },
@@ -217,6 +221,7 @@ requires-dist = [
     { name = "eta-evaluation", editable = "packages/evaluation" },
     { name = "eta-predictor", editable = "packages/predictor" },
     { name = "eta-schemas", editable = "packages/schemas" },
+    { name = "eta-workflow", editable = "packages/workflow" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic-settings", specifier = ">=2.4" },
@@ -292,6 +297,17 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "pydantic", specifier = ">=2.8" }]
+
+[[package]]
+name = "eta-workflow"
+version = "0.1.0"
+source = { editable = "packages/workflow" }
+dependencies = [
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy", specifier = ">=2.0" }]
 
 [[package]]
 name = "fastapi"

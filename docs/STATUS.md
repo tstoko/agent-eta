@@ -52,7 +52,7 @@ staging isn't needed yet because no approved source requires retaining content. 
 approved for research, training and small samples only, not hosted production or cross-tenant
 pooling. See ADR 0002.
 
-## M2 — First usable ETA engine · engine, API and evaluation done; SDK part separate
+## M2 — First usable ETA engine · done
 Delivered here:
 
 - **Engine** `packages/predictor`: similar-history cohorts with shrinkage, forecasts conditional on
@@ -76,12 +76,12 @@ Verification points from `MILESTONES.md`:
 | Time and group leakage | `test_predictor_eval.py`, `test_observations_after_forecast_time_are_invisible` |
 | Tenant isolation | `test_forecasts_never_use_or_reveal_another_workspace`, calibration test |
 | Transfer reports | `docs/evaluations/m2_predictor/*/README.md` |
-| One instrumented SDK task with predictions | **pending**: combined demonstration with the SDK branch |
+| One instrumented SDK task with predictions | `examples/sdk_quickstart`, `examples/demo_five_agents/live.py` |
 
 **Limitations**
 
 - A forecast assumes the attempt completes. Failure and retry risk is not estimated.
-- Tasks that are waiting, blocked or queued get active runtime only; start and finish times need M3.
+- Tasks that are waiting, blocked or queued get start and finish times only if a workflow graph determines them (M3).
 - Cold-start transfer to an unseen model is weak in evaluation; such forecasts say so in `assumptions`.
 - No source records verified agent-session outcomes, so accuracy for whole agent runs is unmeasured.
 - `medium` confidence depends on the workspace's own finished forecasts. There is no higher label.
@@ -90,5 +90,37 @@ Verification points from `MILESTONES.md`:
   1,000 to 2,000 history rows and 100 running tasks: P95 45 ms sequentially and 487 ms with eight
   concurrent clients.
 
-## Next: M3 — Multi-agent workflow forecasting
-Consumes `prepare(...).at(elapsed).distribution.sample_remaining(...)` from the engine.
+## M3 — Multi-agent workflow forecasting · done
+- **Library** `packages/workflow`: graph validation with the actual cycle, and a seeded, resource-aware Monte Carlo
+  simulator. Rules: `docs/workflow.md`. Decisions: ADR 0004.
+- **API:** workflow graphs with revisions and ETags, workflow forecasts, start times and `waiting_for` in task forecasts,
+  immutable snapshots, and the reasons a forecast changed. Migration `0004`.
+- **SDK:** `WorkflowGraph`, `declare_workflow`, `get_workflow_forecast`, task options `key` and `pool`.
+- **Demo:** `examples/demo_five_agents`, a deterministic simulated scenario and a live one.
+
+| point | evidence |
+|---|---|
+| A=4 and B=7 in parallel, then C=3, makes 10 | `packages/workflow/tests/test_simulate.py` |
+| Schedules, capacity limits, criticality | same file, against an independent event loop and a perturbation oracle on random graphs |
+| Coverage on known distributions | same file: 1,500 random workflows, P10/P50/P80/P90 within sampling error |
+| Seeded and reproducible, input order irrelevant | same file; `test_identical_state_gives_an_identical_forecast` |
+| Parallel work, waiting starts, failure and rerun, changed critical path | `services/api/tests/test_workflows.py`, both demos |
+| Run scoping, tenant isolation, stale revision, cycles | `services/api/tests/test_workflows.py` |
+| 100 concurrent tasks, latency | `examples/demo_five_agents/load_smoke.py` |
+
+Measured on the development laptop with PostgreSQL 16, 1,000 history rows and a 20-step workflow: P95 100 to 116 ms with
+one client without pool limits. With a pool limit it was 111 ms, and 216 ms while other work kept the machine busy. With four
+clients P95 was 295 to 950 ms, because forecasts run one at a time per process. 100 concurrent tasks through one SDK client,
+and 100 separate reporters into one run, lost no events.
+
+**Limitations**
+
+- Failures and retries are not predicted, and task durations are treated as independent.
+- A pool's capacity counts only the tasks of the same run.
+- Accuracy of workflow forecasts on real workflows is unmeasured, so their confidence label is never above `limited_history`.
+- At most 200 open tasks per forecast.
+- Every forecast request stores a snapshot (about 7 KB for 20 steps); retention comes with M6.
+- A single task with thousands of events still slows down its own ingestion.
+
+## Next: M4 — Browser extension
+M5 builds on the workflow endpoints: `changes` and `affected_tasks` are meant for its live updates.

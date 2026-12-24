@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 log = logging.getLogger("universal_eta")
 
-_MAX_RESPONSE_BYTES = 1024 * 1024
+_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 _LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 #: Network-level failures worth retrying (``URLError`` and timeouts are ``OSError``).
 NETWORK_ERRORS = (OSError, http.client.HTTPException)
@@ -53,10 +53,16 @@ class Http:
             log.warning("sending the API key over unencrypted http to a remote host")
         self._opener = urllib.request.build_opener(*handlers)
 
-    def request(self, method: str, path: str, body: bytes | None = None) -> tuple[int, bytes]:
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: bytes | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, bytes]:
         """Return (status, body) for any HTTP response; raise for network failures."""
         req = urllib.request.Request(
-            self.base + path, data=body, method=method, headers=self._headers
+            self.base + path, data=body, method=method, headers=self._headers | (headers or {})
         )
         try:
             with self._opener.open(req, timeout=self.timeout) as resp:

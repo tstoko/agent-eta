@@ -12,7 +12,7 @@ import functools
 import inspect
 import itertools
 import logging
-from collections.abc import Awaitable, Callable, Iterable, Iterator
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from types import TracebackType
@@ -31,7 +31,13 @@ from universal_eta._events import (
     new_id,
     slug,
 )
-from universal_eta._forecast import TaskForecast, fetch_forecast
+from universal_eta._forecast import (
+    TaskForecast,
+    WorkflowForecast,
+    fetch_forecast,
+    fetch_workflow_forecast,
+)
+from universal_eta._graph import WorkflowDeclaration, WorkflowGraph, declare
 from universal_eta._transport import Http, Sender, Stats
 
 log = logging.getLogger("universal_eta")
@@ -57,9 +63,13 @@ class TaskOptions(TypedDict, total=False):
     input_bytes: int | None
     complexity: Complexity | None
     depends_on: Task | str | Iterable[Task | str] | None
+    #: Step of the declared graph this is, if not named like it.
+    key: str | None
+    #: Resource pool it runs in, whose capacity may be limited.
+    pool: str | None
 
 
-def _check_options(options: TaskOptions) -> None:
+def check_options(options: Mapping[str, Any]) -> None:
     """A misspelled option is a programming error, as with any keyword argument."""
     unknown = sorted(set(options) - TaskOptions.__optional_keys__)
     if unknown:
@@ -133,7 +143,7 @@ class Client:
         The task is named after the function. Arguments and return values are never recorded.
         """
 
-        _check_options(options)
+        check_options(options)
 
         def decorate(fn: Callable[P, R]) -> Callable[P, R]:
             # A callable object is judged by its __call__.
@@ -190,6 +200,60 @@ class Client:
     ) -> TaskForecast:
         """:meth:`get_task_forecast` without blocking the event loop."""
         return await asyncio.to_thread(self.get_task_forecast, task, quantiles=quantiles)
+
+    def get_workflow_forecast(
+        self,
+        workflow: Run | str,
+        *,
+        run_id: str | None = None,
+        quantiles: Iterable[float] = (0.5, 0.8, 0.9),
+    ) -> WorkflowForecast:
+        """Ask when a run of a workflow completes, and each of its steps. Never raises.
+
+        ``workflow`` is a run handle, or a workflow id (the latest run unless ``run_id`` is
+        given). Like :meth:`get_task_forecast`, call :meth:`flush` first for recent events.
+        """
+        if isinstance(workflow, Run):
+            workflow_id, run_id = workflow.workflow_id, workflow.id
+        else:
+            workflow_id = slug(workflow)
+        if self._http is None:
+            return WorkflowForecast(workflow_id, run_id, reason="disabled")
+        return fetch_workflow_forecast(self._http, workflow_id, run_id, quantiles)
+
+    async def aget_workflow_forecast(
+        self,
+        workflow: Run | str,
+        *,
+        run_id: str | None = None,
+        quantiles: Iterable[float] = (0.5, 0.8, 0.9),
+    ) -> WorkflowForecast:
+        """:meth:`get_workflow_forecast` without blocking the event loop."""
+        return await asyncio.to_thread(
+            self.get_workflow_forecast, workflow, run_id=run_id, quantiles=quantiles
+        )
+
+    # --- declaring -------------------------------------------------------------------------
+
+    def declare_workflow(
+        self, name: str, graph: WorkflowGraph, *, workflow_id: str | None = None
+    ) -> WorkflowDeclaration:
+        """Tell the server which steps the workflow has, how they depend on each other and how
+        large its pools are. Never raises; see ``reason``.
+
+        Takes the same names as :meth:`workflow`. Replaces the graph the server had; sending the
+        same one again changes nothing. Blocks for at most about ``timeout``.
+        """
+        target = slug(workflow_id) or slug(name)
+        if self._http is None:
+            return WorkflowDeclaration(target, reason="disabled")
+        return declare(self._http, target, name, graph)
+
+    async def adeclare_workflow(
+        self, name: str, graph: WorkflowGraph, *, workflow_id: str | None = None
+    ) -> WorkflowDeclaration:
+        """:meth:`declare_workflow` without blocking the event loop."""
+        return await asyncio.to_thread(self.declare_workflow, name, graph, workflow_id=workflow_id)
 
     # --- delivery --------------------------------------------------------------------------
 
@@ -291,7 +355,7 @@ class Task:
     """One unit of work. Entering it again, or ``retrying()``, records a new attempt."""
 
     def __init__(self, run: Run, name: str, options: TaskOptions) -> None:
-        _check_options(options)
+        check_options(options)
         self._run = run
         self._state = "pending"
         self._attempt = 1
@@ -316,6 +380,8 @@ class Task:
             "input_tokens": count(options.get("input_tokens")),
             "input_bytes": count(options.get("input_bytes")),
             "complexity_bucket": complexity if complexity in COMPLEXITY_BUCKETS else None,
+            "task_key": slug(options.get("key")) or slug(label),
+            "resource_pool": exact_text(options.get("pool"), 200),
         }
         self._emit("task_queued")
         for upstream in self._upstream_ids(options.get("depends_on")):

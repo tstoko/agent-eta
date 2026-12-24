@@ -14,15 +14,24 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from eta_schemas import CanonicalEvent
+from eta_schemas import (
+    RUN_LEVEL_EVENTS,
+    CanonicalEvent,
+    EventAttributes,
+    EventType,
+    SourceConfidence,
+    SourceType,
+    TaskStatus,
+    TaskType,
+)
 from pydantic import ValidationError
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from eta_api.db import utcnow
 from eta_api.models import Event, Run, Task, TaskDependency
-from eta_api.reducer import TIMING_VERSION, reduce_run, reduce_task
+from eta_api.reducer import TIMING_VERSION, RunState, reduce_run, reduce_task
 
 ItemStatus = Literal["accepted", "duplicate", "conflict"]
 
@@ -61,7 +70,7 @@ class TaskRunConflictError(Exception):
         self.details = details
 
 
-def _insert(session: Session, model: Any) -> Any:
+def insert_into(session: Session, model: Any) -> Any:
     dialect = session.get_bind().dialect.name
     if dialect == "postgresql":
         return postgresql.insert(model)
@@ -72,6 +81,10 @@ def _insert(session: Session, model: Any) -> Any:
 
 def canonical_payload(ev: CanonicalEvent) -> tuple[dict[str, Any], str]:
     payload = ev.model_dump(mode="json")
+    if payload["attributes"]["task_key"] is None:
+        # Added after events were first stored: leaving it out keeps their digests, so that a
+        # replay is still recognised as a duplicate.
+        del payload["attributes"]["task_key"]
     digest = hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
@@ -191,16 +204,18 @@ def ingest_events(
     if not to_insert:
         session.commit()
         return result
+    accepted = {item.index for item in result.items if item.status == "accepted"}
+    _check_dependencies(session, workspace_id, events, accepted)
 
     # --- ensure parent rows, insert events -------------------------------------------------
     run_ids = sorted(set(touched_tasks.values()))
     session.execute(
-        _insert(session, Run)
+        insert_into(session, Run)
         .values([{"workspace_id": workspace_id, "run_id": r} for r in run_ids])
         .on_conflict_do_nothing()
     )
     session.execute(
-        _insert(session, Task)
+        insert_into(session, Task)
         .values(
             [
                 {"workspace_id": workspace_id, "task_id": t, "run_id": r, "anomalies": []}
@@ -211,7 +226,7 @@ def ingest_events(
     )
     for chunk_start in range(0, len(to_insert), 500):
         session.execute(
-            _insert(session, Event)
+            insert_into(session, Event)
             .values(to_insert[chunk_start : chunk_start + 500])
             .on_conflict_do_nothing(index_elements=["workspace_id", "event_id"])
         )
@@ -221,13 +236,60 @@ def ingest_events(
     return result
 
 
+def _check_dependencies(
+    session: Session, workspace_id: str, events: list[CanonicalEvent], new: set[int]
+) -> None:
+    """Both ends of a dependency must belong to the same run and workflow.
+
+    An upstream task that is not known yet is accepted, because events may arrive in any order;
+    until it is reported in the same run, forecasts name it as missing.
+    """
+    added = [
+        (i, ev, upstream)
+        for i, ev in enumerate(events)
+        if i in new
+        and ev.event_type is EventType.DEPENDENCY_ADDED
+        and (upstream := ev.attributes.upstream_task_id) is not None
+    ]
+    if not added:
+        return
+    known: dict[str, tuple[str, str | None]] = {
+        task_id: (run_id, workflow_id)
+        for task_id, run_id, workflow_id in session.execute(
+            select(Task.task_id, Task.run_id, Task.workflow_id).where(
+                Task.workspace_id == workspace_id, Task.task_id.in_({u for _, _, u in added})
+            )
+        )
+    }
+    for ev in events:
+        run_id, workflow_id = known.get(ev.task_id, (ev.run_id, None))
+        known[ev.task_id] = (run_id, workflow_id or ev.workflow_id)
+    errors: list[dict[str, Any]] = []
+    for i, ev, upstream in added:
+        run_id, workflow_id = known.get(upstream, (ev.run_id, None))
+        problem = None
+        if run_id != ev.run_id:
+            problem = f"upstream task {upstream!r} belongs to run {run_id!r}, not {ev.run_id!r}"
+        elif None not in (workflow_id, ev.workflow_id) and workflow_id != ev.workflow_id:
+            problem = (
+                f"upstream task {upstream!r} belongs to workflow {workflow_id!r}, "
+                f"not {ev.workflow_id!r}"
+            )
+        if problem:
+            where = ["attributes", "upstream_task_id"]
+            detail = {"loc": where, "msg": problem, "type": "dependency_scope"}
+            errors.append({"index": i, "event_id": ev.event_id, "errors": [detail]})
+    if errors:
+        raise BatchValidationError(errors)
+
+
 def rebuild_task_timing(session: Session, chunk: int = 500) -> int:
-    """Re-derive tasks stored before timing columns existed. Returns the number rebuilt."""
+    """Re-derive tasks stored by an older reducer. Returns the number rebuilt."""
     done = 0
     while True:
         rows = session.execute(
             select(Task.workspace_id, Task.task_id, Task.run_id)
-            .where(Task.timing_version.is_(None))
+            .where(or_(Task.timing_version.is_(None), Task.timing_version < TIMING_VERSION))
             .order_by(Task.workspace_id, Task.task_id)
             .limit(chunk)
         ).all()
@@ -242,16 +304,74 @@ def rebuild_task_timing(session: Session, chunk: int = 500) -> int:
         done += len(rows)
 
 
+_ENUMS = {
+    "event_type": EventType,
+    "source_type": SourceType,
+    "source_confidence": SourceConfidence,
+    "status": TaskStatus,
+    "task_type": TaskType,
+}
+
+
+def restore_event(payload: dict[str, Any], occurred_at: Any, observed_at: Any) -> CanonicalEvent:
+    """Rebuild a stored event without validating it again.
+
+    Every payload passed validation when it was accepted, and a long task is read back on every
+    batch, where validation took most of the time.
+    """
+    fields = dict(payload)
+    for name, enum in _ENUMS.items():
+        if (value := fields.get(name)) is not None:
+            fields[name] = enum(value)
+    fields["occurred_at"], fields["observed_at"] = occurred_at, observed_at
+    fields["attributes"] = EventAttributes.model_construct(**fields["attributes"])
+    return CanonicalEvent.model_construct(**fields)
+
+
 def _load_events(
-    session: Session, workspace_id: str, column: Any, keys: list[str]
+    session: Session, workspace_id: str, column: Any, keys: list[str], *conditions: Any
 ) -> dict[str, list[CanonicalEvent]]:
     grouped: dict[str, list[CanonicalEvent]] = defaultdict(list)
     rows = session.execute(
-        select(column, Event.payload).where(Event.workspace_id == workspace_id, column.in_(keys))
+        select(column, Event.payload, Event.occurred_at, Event.observed_at).where(
+            Event.workspace_id == workspace_id, column.in_(keys), *conditions
+        )
     )
-    for key, payload in rows:
-        grouped[key].append(CanonicalEvent.model_validate(payload))
+    for key, payload, occurred_at, observed_at in rows:
+        grouped[key].append(restore_event(payload, occurred_at, observed_at))
     return grouped
+
+
+def _run_state(
+    session: Session, workspace_id: str, run_id: str, run_events: list[CanonicalEvent]
+) -> RunState:
+    """The same state as reducing every event of the run, read with one aggregate instead.
+
+    A run can hold many thousands of events and is touched by every batch of every agent, while
+    its row is locked.
+    """
+    state = reduce_run(run_id, run_events)
+    here = (Event.workspace_id == workspace_id, Event.run_id == run_id)
+    state.event_count, state.last_event_at = session.execute(
+        select(func.count(), func.max(Event.occurred_at)).where(*here)
+    ).one()
+    if state.finished_at is None and state.event_count:
+        state.status = "running"
+    named = (*here, Event.workflow_id.is_not(None))
+    names = list(session.scalars(select(Event.workflow_id).where(*named).distinct()))
+    if len(names) > 1:  # the latest one wins, in the stable event order
+        rows = session.execute(
+            select(
+                Event.occurred_at,
+                Event.sequence,
+                Event.observed_at,
+                Event.event_id,
+                Event.workflow_id,
+            ).where(*named)
+        )
+        names = [max((at, seq or 0, seen, eid, name) for at, seq, seen, eid, name in rows)[4]]
+    state.workflow_id = names[0] if names else None
+    return state
 
 
 def _recompute(
@@ -296,6 +416,8 @@ def _recompute(
             "active_since",
             "idle_since",
             "start_features",
+            "task_key",
+            "resource_pool",
         ):
             setattr(row, name, getattr(st, name))
         row.timing_version = TIMING_VERSION
@@ -309,13 +431,14 @@ def _recompute(
                 TaskDependency.downstream_task_id == task_id,
             )
         )
-        for upstream in sorted(st.upstream_task_ids):
+        for upstream, provenance in sorted(st.upstream.items()):
             session.add(
                 TaskDependency(
                     workspace_id=workspace_id,
                     downstream_task_id=task_id,
                     upstream_task_id=upstream,
                     run_id=row.run_id,
+                    provenance=provenance,
                 )
             )
 
@@ -332,10 +455,11 @@ def _recompute(
             .execution_options(populate_existing=True)
         )
     }
-    by_run = _load_events(session, workspace_id, Event.run_id, run_ids)
+    run_level = Event.event_type.in_([e.value for e in RUN_LEVEL_EVENTS])
+    by_run = _load_events(session, workspace_id, Event.run_id, run_ids, run_level)
     for run_id in run_ids:
         run = runs[run_id]
-        rs = reduce_run(run_id, by_run[run_id])
+        rs = _run_state(session, workspace_id, run_id, by_run[run_id])
         run.workflow_id = rs.workflow_id
         run.status = rs.status
         run.started_at = rs.started_at

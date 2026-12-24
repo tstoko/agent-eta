@@ -72,7 +72,11 @@ def get_principal(
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, "invalid API key", headers={"WWW-Authenticate": "Bearer"}
         )
-    return Principal(workspace_id=key.workspace_id, auth_mode="api_key")
+    workspace_id = key.workspace_id
+    # Gives the connection back. The endpoint runs later, once a worker thread is free; holding a
+    # connection until then deadlocks as soon as all threads are waiting for one.
+    session.rollback()
+    return Principal(workspace_id=workspace_id, auth_mode="api_key")
 
 
 PrincipalDep = Annotated[Principal, Depends(get_principal)]

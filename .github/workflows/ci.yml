@@ -43,6 +43,16 @@ jobs:
           uv run eta-data evaluate-predictor "$SNAP" --min-n 10 --out /tmp/eval_m2
           uv run eta-data attribution --out /tmp/ATTRIBUTION.md
           diff -u tests/fixtures/sources/ATTRIBUTION.md /tmp/ATTRIBUTION.md
+      - name: Five-agent demo (simulated, then live against a server)
+        env:
+          ETA_DATABASE_URL: sqlite:////tmp/demo.db
+          ETA_AUTH_MODE: local
+        run: |
+          make five-agents-simulated
+          make migrate
+          uv run eta-api serve > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/readyz && break; sleep 1; done
+          make five-agents || { cat /tmp/serve.log; exit 1; }
       - name: OpenAPI is up to date
         run: uv run eta-api openapi > /tmp/openapi.json && diff -u docs/openapi.json /tmp/openapi.json
 

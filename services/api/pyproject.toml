@@ -7,6 +7,7 @@ dependencies = [
   "eta-schemas",
   "eta-predictor",
   "eta-evaluation",
+  "eta-workflow",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
   "sqlalchemy>=2.0.32",
@@ -22,6 +23,7 @@ eta-api = "eta_api.cli:main"
 eta-schemas = { workspace = true }
 eta-predictor = { workspace = true }
 eta-evaluation = { workspace = true }
+eta-workflow = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

@@ -82,7 +82,10 @@ class Event(Base):
 
 class Run(Base):
     __tablename__ = "runs"
-    __table_args__ = (Index("ix_runs_ws_last_event", "workspace_id", "last_event_at"),)
+    __table_args__ = (
+        Index("ix_runs_ws_last_event", "workspace_id", "last_event_at"),
+        Index("ix_runs_ws_workflow", "workspace_id", "workflow_id"),
+    )
 
     workspace_id: Mapped[str] = mapped_column(
         ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
@@ -138,6 +141,9 @@ class Task(Base):
     active_since: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     idle_since: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     start_features: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    #: Step of the workflow's declared graph this task carries out, and the pool it runs in.
+    task_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    resource_pool: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: ``None`` for rows written before timing was derived; ``eta-api migrate`` rebuilds them.
     timing_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
@@ -162,6 +168,9 @@ class TaskDependency(Base):
     downstream_task_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     upstream_task_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     run_id: Mapped[str] = mapped_column(String(128))
+    #: ``declared``, ``framework_trace`` or ``inferred_low_confidence``. Only declared edges
+    #: constrain a schedule.
+    provenance: Mapped[str] = mapped_column(String(32), default="declared")
 
 
 class Prediction(Base):
@@ -196,6 +205,10 @@ class Prediction(Base):
     blocked_seconds: Mapped[float] = mapped_column(Float)
     #: ``pNN`` -> seconds until finish, or null. Always includes p10, p20, p50, p80 and p90.
     remaining_seconds: Mapped[dict[str, float | None]] = mapped_column(JSONType)
+    #: Seconds until execution (re)starts, when the workflow graph determines it.
+    start_seconds: Mapped[dict[str, float | None] | None] = mapped_column(JSONType, nullable=True)
+    #: Unfinished upstream tasks at the time and their expected windows.
+    waiting_for: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONType, nullable=True)
     active_remaining_seconds: Mapped[dict[str, float | None]] = mapped_column(JSONType)
     reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
     reason_detail: Mapped[str | None] = mapped_column(String(80), nullable=True)
@@ -206,6 +219,77 @@ class Prediction(Base):
     config: Mapped[dict[str, Any]] = mapped_column(JSONType)
     history_scope: Mapped[str] = mapped_column(String(32))
     method: Mapped[str] = mapped_column(String(64))
+    predictor_version: Mapped[str] = mapped_column(String(32))
+
+
+# --- M3: workflows ----------------------------------------------------------------------------
+
+
+class Workflow(Base):
+    """A named workflow with a declared graph. Workflows only seen in events have no row."""
+
+    __tablename__ = "workflows"
+
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    workflow_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    #: Current graph revision; 0 while no graph has been declared.
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class WorkflowGraphRow(Base):
+    """One immutable revision of a declared graph."""
+
+    __tablename__ = "workflow_graphs"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "workflow_id"],
+            ["workflows.workspace_id", "workflows.workflow_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    workspace_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    workflow_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content_sha256: Mapped[str] = mapped_column(String(64))
+    definition: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class WorkflowForecast(Base):
+    """Immutable workflow forecast snapshot; database triggers reject updates."""
+
+    __tablename__ = "workflow_forecasts"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "run_id"], ["runs.workspace_id", "runs.run_id"], ondelete="CASCADE"
+        ),
+        Index("ix_workflow_forecasts_ws_run", "workspace_id", "run_id", "id"),
+    )
+
+    #: Storage order. Times of simultaneous requests can tie or be out of order.
+    id: Mapped[int] = mapped_column(BigId, primary_key=True, autoincrement=True)
+    forecast_id: Mapped[str] = mapped_column(String(36), unique=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    workflow_id: Mapped[str] = mapped_column(String(128))
+    run_id: Mapped[str] = mapped_column(String(128))
+    generated_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    graph_revision: Mapped[int] = mapped_column(Integer)
+    previous_forecast_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    #: ``pNN`` -> seconds until the workflow completes, or null.
+    remaining_seconds: Mapped[dict[str, float | None]] = mapped_column(JSONType)
+    reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    reason_detail: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    #: What the forecast was computed from, per task; compared to explain the next change.
+    inputs: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    #: The complete response, including every task.
+    result: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    simulator_version: Mapped[str] = mapped_column(String(32))
     predictor_version: Mapped[str] = mapped_column(String(32))
 
 
