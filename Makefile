@@ -29,6 +29,7 @@ extension-test:  ## Chromium with synthetic pages, and sync to a real eta-api; n
 	npm run test:browser -w @agent-eta/extension
 dashboard:  ## build the web dashboard; `make serve` then shows it at /dashboard/
 	npm run build -w @agent-eta/dashboard
+	node infra/release/dashboard-notices.mjs apps/dashboard/dist
 dashboard-test:  ## Chromium with the built dashboard and a real eta-api; needs setup and web-setup
 	npm run test:browser -w @agent-eta/dashboard
 migrate:
@@ -51,7 +52,9 @@ stream-load:  ## cost of 50 idle live streams; starts servers of its own
 	$(RUN) python services/api/scripts/stream_load.py $(ARGS)
 openapi:
 	$(RUN) eta-api openapi > docs/openapi.json
-up:
+infra/.env:  ## a random database password for Docker Compose; never overwritten
+	umask 077 && printf 'ETA_POSTGRES_PASSWORD=%s\n' "$$(openssl rand -hex 24)" > $@
+up: infra/.env
 	docker compose -f infra/docker-compose.yml up --build -d
 down:
 	docker compose -f infra/docker-compose.yml down

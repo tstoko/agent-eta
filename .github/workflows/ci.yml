@@ -104,17 +104,37 @@ jobs:
       - name: Built dashboard in Chromium against a real API
         run: make dashboard-test
 
+  # The only place where the image, the Compose file and the proxy configuration are run.
   compose:
     runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: infra/docker-compose.yml
+      COMPOSE_PROFILES: tls
     steps:
       - uses: actions/checkout@v4
-      - name: Build and start stack
-        run: docker compose -f infra/docker-compose.yml up --build -d --wait
-      - name: Readiness
+      - name: Settings with a random database password
+        run: make infra/.env && echo "ETA_DOMAIN=localhost" >> infra/.env
+      - name: Build and start the stack with the proxy
+        run: docker compose up --build -d --wait --wait-timeout 300
+      - name: The API runs as an unprivileged user
+        run: test "$(docker compose exec -T api id -u)" = 10001
+      - name: Use it, directly and through the proxy
         run: |
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/readyz && exit 0; sleep 2; done
-          docker compose -f infra/docker-compose.yml logs; exit 1
-      - name: The image serves the dashboard
+          key=$(docker compose exec -T api eta-api create-workspace wk_ci | python3 -c 'import json,sys; print(json.load(sys.stdin)["api_key"])')
+          echo "ETA_CI_KEY=$key" >> "$GITHUB_ENV"
+          infra/smoke-test.sh http://127.0.0.1:8000 "$key"
+          curl -ksf --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null https://localhost/readyz
+          infra/smoke-test.sh https://localhost "$key" --insecure
+      - name: Back up and restore as in the self-hosting guide
         run: |
-          curl -sf http://127.0.0.1:8000/dashboard/ | tee /tmp/page.html
-          curl -sf -o /dev/null "http://127.0.0.1:8000$(grep -o '/dashboard/assets/[^"]*\.js' /tmp/page.html)"
+          docker compose exec -T postgres pg_dump -U eta -Fc eta > /tmp/eta.dump
+          docker compose stop api
+          docker compose exec -T postgres dropdb -U eta --force eta
+          docker compose exec -T postgres createdb -U eta eta
+          docker compose exec -T postgres pg_restore -U eta --exit-on-error -d eta < /tmp/eta.dump
+          docker compose start api
+          curl -sf --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:8000/readyz
+          curl -sf -H "Authorization: Bearer $ETA_CI_KEY" http://127.0.0.1:8000/v1/runs | grep -q smoke-
+      - name: Logs
+        if: failure()
+        run: docker compose logs
