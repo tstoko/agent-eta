@@ -58,6 +58,7 @@ test.describe("first start", () => {
   test.use({ build: RELEASE });
   test("popup", async ({ extension }) => {
     const popup = await extension.popup();
+    await popup.getByText("Choose where to measure").waitFor();
     await popup.screenshot({ path: `${folder}popup-first-start.png`, fullPage: true });
   });
 });
