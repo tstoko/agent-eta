@@ -21,7 +21,15 @@ from agents.models.interface import Model
 from agents.testing import assistant_message, function_call
 from agents.tracing import generation_span, get_current_trace
 from agents.usage import Usage
-from eta_example_support import arguments, check, check_forecast, delivered, seconds, stored
+from eta_example_support import (
+    arguments,
+    check,
+    check_forecast,
+    delivered,
+    longer_seconds,
+    seconds,
+    stored,
+)
 from universal_eta import Client
 from universal_eta.integrations.openai_agents import EtaTracingProcessor
 
@@ -73,7 +81,7 @@ async def search() -> str:
     """Stands in for a search."""
     while DURING_SEARCH:
         await DURING_SEARCH.pop()()
-    await asyncio.sleep(seconds(RNG))
+    await asyncio.sleep(longer_seconds(RNG))
     return "three results"
 
 

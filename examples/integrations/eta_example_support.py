@@ -29,6 +29,13 @@ def seconds(rng: random.Random) -> float:
     return rng.uniform(0.15, 0.3)
 
 
+def longer_seconds(rng: random.Random) -> float:
+    """The step that is forecast while it runs. It has to last longer than sending its events and
+    asking take, also on a slow machine: once it has outlasted all earlier runs, the server
+    rightly answers ``insufficient_history``."""
+    return rng.uniform(0.8, 1.2)
+
+
 def read(url: str, api_key: str | None, path: str) -> Any:
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     request = urllib.request.Request(url.rstrip("/") + path, headers=headers)

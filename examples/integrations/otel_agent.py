@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from eta_example_support import arguments, check, check_forecast, delivered, seconds
+from eta_example_support import arguments, check, check_forecast, delivered, longer_seconds, seconds
 from eta_otel import cli
 from eta_otel.live import EtaSpanProcessor
 from eta_otel.mapping import run_id_of, task_id_of
@@ -59,7 +59,7 @@ def run_agent(
             with tracer.start_as_current_span("execute_tool fetch", attributes=TOOL) as tool:
                 if during_tool is not None:
                     during_tool(tool)
-                time.sleep(seconds(rng))
+                time.sleep(longer_seconds(rng))
                 if fail_tool:
                     raise TimeoutError("the page did not answer")
         except TimeoutError:

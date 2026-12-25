@@ -16,6 +16,7 @@ from eta_example_support import (
     check,
     check_forecast,
     delivered,
+    longer_seconds,
     seconds,
 )
 from universal_eta import Client, Task
@@ -52,7 +53,7 @@ def flaky_search(task: Task, rng: random.Random, *, ask: bool, eta: Client) -> N
         if ask:
             delivered(eta)  # the server has to know the task before it can forecast it
             check_forecast(eta.get_task_forecast(task))
-        time.sleep(seconds(rng))
+        time.sleep(longer_seconds(rng))
 
 
 def main() -> int:
