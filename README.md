@@ -107,7 +107,7 @@ key with only the rights it needs. See the [security review](docs/security-revie
 
 | | |
 |---|---|
-| Use it | [Browser extension](docs/extension.md) · [Dashboard](docs/dashboard.md) · [Developer guide](docs/developer-guide.md) · [SDK](packages/py_sdk/README.md) · [OpenTelemetry](packages/otel_mapper/README.md) |
+| Use it | [Mac pill for Claude Code](docs/mac.md) · [Browser extension](docs/extension.md) · [Dashboard](docs/dashboard.md) · [Developer guide](docs/developer-guide.md) · [SDK](packages/py_sdk/README.md) · [OpenTelemetry](packages/otel_mapper/README.md) |
 | Run it | [Self-hosting](docs/self-hosting.md) · [HTTP API](docs/openapi.json) · [Capabilities](docs/capabilities.md) |
 | Trust it | [Release notes](docs/releases/0.1.0-beta.md) · [Privacy policy](docs/privacy-policy.md) · [Security](SECURITY.md) · [Licence](LICENSE) · [Dependency licences](docs/licences.md) |
 | How it works | [Predictor](docs/predictor.md) · [Workflows](docs/workflow.md) · [Evaluations](docs/evaluations) · [Decisions](docs/adr) |

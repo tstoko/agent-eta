@@ -1,0 +1,23 @@
+name: mac
+# In a file of its own because macOS runners are expensive: only when something here can change the result.
+on:
+  push:
+    paths: ["apps/mac/**", "tests/release/test_mac_*", "tests/fixtures/mac/**", "uv.lock", ".github/workflows/mac.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - run: uv sync --all-packages --frozen
+      - name: Swift and installer tests
+        run: make mac-test
+      - name: The signed app
+        run: apps/mac/bundle/build.sh "$RUNNER_TEMP/app"
+      - name: Hook calls to a forecast, with a real server
+        run: apps/mac/install/smoke.sh

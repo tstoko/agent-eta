@@ -19,6 +19,11 @@ The first release. Nothing has been tagged, published or deployed. What was meas
 - A change feed, a live stream and a dashboard at `/dashboard/`.
 - PostgreSQL and SQLite.
 
+**Mac pill**
+
+- A floating pill for macOS with the time left of running work, a helper for Claude Code's hooks that reports
+  metadata only, and an installer ([guide](docs/mac.md)).
+
 **Integrations**
 
 - Python SDK `universal-eta`, with an OpenAI Agents SDK trace processor.
