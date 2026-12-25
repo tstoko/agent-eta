@@ -1,0 +1,49 @@
+name: Something does not work
+description: A wrong time, a crash, or something that is not what the documentation says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please leave out prompts, answers, API keys and names of private projects. For a security problem, see
+        [SECURITY.md](https://github.com/tstoko/agent-eta/blob/main/SECURITY.md) instead.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - Mac pill or Claude Code hooks
+        - Server or API
+        - Dashboard
+        - Python SDK
+        - OpenTelemetry or OpenAI Agents SDK
+        - Browser extension
+        - Documentation
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      placeholder: |
+        1. …
+        2. …
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The result of `git rev-parse --short HEAD`
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: macOS 26, Claude Code 2.1.358

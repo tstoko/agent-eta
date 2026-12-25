@@ -207,7 +207,7 @@ Decisions in ADR 0010. Extension package (`make extension-package`), [privacy po
 [capability matrix](capabilities.md) (checked against the code), [versioning](versioning.md), [release notes](releases/0.1.0-beta.md),
 [licence inventory](licences.md), `make audit`, `make links`. Licence: Apache-2.0.
 
-**Not verified:** the container image and Compose file have never been run, and the CI workflow has not run on GitHub since M2.
+**Verified in CI only:** the container image, the Compose file and the TLS proxy (the `compose` job); there is no Docker on the development machine.
 **Waits for the owner:** the smoke test on the live sites, the blanks in the privacy policy, and everything that needs an account.
 
 ## After M6 — Mac pill · done, in first use

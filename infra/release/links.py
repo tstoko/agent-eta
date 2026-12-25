@@ -13,6 +13,7 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).parents[2]
 _LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+_HTML = re.compile(r"<[a-z][^>]*?\s(?:href|src|srcset)=\"([^\"\s]+)\"", re.IGNORECASE)
 _EXTERNAL = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 
 
@@ -47,7 +48,8 @@ def anchors(text: str) -> set[str]:
 def problems(root: Path, files: list[Path] | None = None) -> list[str]:
     broken = []
     for document in documents(root) if files is None else files:
-        for target in _LINK.findall(_prose(document.read_text(encoding="utf-8"))):
+        text = _prose(document.read_text(encoding="utf-8"))
+        for target in _LINK.findall(text) + _HTML.findall(text):
             if _EXTERNAL.match(target):
                 continue
             path, _, anchor = unquote(target).partition("#")

@@ -102,7 +102,7 @@ default of a library, not a decision here. Requests that only read were answered
 ### Fixed afterwards, in the parts of the packaging work
 | | problem | now |
 |---|---|---|
-| 16 | The container ran as root | An unprivileged user, a read-only file system and no capabilities. Not run yet: there was no Docker here |
+| 16 | The container ran as root | An unprivileged user, a read-only file system and no capabilities. CI checks the user |
 | 17 | The CI workflow did not limit its token, and actions were pinned by tag | `contents: read`; pinned by commit. Has not run on GitHub yet |
 | 18 | The SDK sent the key over plain `http` to other computers, with a warning only | Refused unless `allow_insecure_http=True`; tested |
 | 19 | The SDK ignored `Retry-After`, so a rate limit lost events | Waits as asked, up to 60 s, without holding the host; tested |

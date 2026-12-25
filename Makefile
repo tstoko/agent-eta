@@ -1,6 +1,6 @@
 .PHONY: setup lint typecheck test check web-setup web-check extension extension-package extension-test dashboard dashboard-test migrate serve demo forecast-demo sdk-quickstart openapi up down \
 	five-agents five-agents-simulated workflow-load-smoke stream-load \
-	data-sources data-fixtures data-import-fixtures attribution capabilities licences audit links \
+	data-sources data-fixtures data-import-fixtures attribution capabilities licences audit links front-page \
 	mac-build mac-test mac-install mac-uninstall mac-hooks-show mac-hooks-install mac-hooks-uninstall
 
 # Workspace sources on PYTHONPATH: makes every command independent of editable-install .pth
@@ -75,6 +75,8 @@ capabilities:  ## rewrite the generated tables of docs/capabilities.md from the 
 	$(RUN) python infra/release/capabilities.py
 licences:  ## rewrite the generated tables of docs/licences.md from the lock files
 	$(RUN) python infra/release/licences.py
+front-page:  ## draw the README's pictures again; needs web-setup and Playwright's Chromium
+	node infra/release/front-page.mjs
 links:  ## broken relative links and anchors in the Markdown files
 	$(RUN) python infra/release/links.py
 audit:  ## known vulnerabilities in all locked dependencies; needs the network
