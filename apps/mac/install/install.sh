@@ -159,6 +159,7 @@ if [ "$launch" = yes ]; then
             mv "$app.old" "$app"
         fi
         restart dev.agent-eta.server || true
+        rm -rf "${new:?}"
         fail "the new server does not answer, so the old one is back; see $support/logs/server.log"
     fi
     pkill -u "$(id -u)" -f "$app/Contents/MacOS/" 2>/dev/null || true

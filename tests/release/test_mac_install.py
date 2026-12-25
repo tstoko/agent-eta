@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -313,3 +313,86 @@ def test_the_root_is_not_a_prefix(tmp_path: Path, prefix: str) -> None:
         timeout=60,
     )
     assert done.returncode != 0 and ("not the root" if prefix else "needs a folder") in done.stderr
+
+
+def _without_prefix(
+    folder: Path,
+) -> tuple[Installation, Callable[..., subprocess.CompletedProcess[str]]]:
+    """An installation as the owner's would be, in a temporary home folder. Everything that
+    would reach the computer (launchctl, curl, pkill, defaults) is a stand-in on the PATH."""
+    installation = _installation(folder)
+    tools = folder / "tools"
+    for name, script in {
+        "curl": 'test ! -e "$FAKE_SERVER_DOWN"',
+        "sleep": "exit 0",
+        "pkill": "exit 1",
+        "defaults": "exit 0",
+    }.items():
+        (tools / name).write_text(f"#!/bin/sh\n{script}\n")
+        (tools / name).chmod(0o755)
+    uv = {
+        "UV_CACHE_DIR": subprocess.check_output(["uv", "cache", "dir"], text=True).strip(),
+        "UV_PYTHON_INSTALL_DIR": subprocess.check_output(
+            ["uv", "python", "dir"], text=True
+        ).strip(),
+    }
+    environment = {k: v for k, v in installation.environment.items() if k != "CLAUDE_SETTINGS"}
+    environment |= uv | {
+        "HOME": str(installation.prefix),
+        "FAKE_SERVER_DOWN": str(folder / "server-down"),
+    }
+    installation.prefix.mkdir()
+
+    def run(script: str, *args: str, **more: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["/bin/sh", str(INSTALL / script), *args],
+            env=environment | more,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+
+    return installation, run
+
+
+def test_login_items_are_started_and_a_server_that_fails_is_rolled_back(tmp_path: Path) -> None:
+    installation, run = _without_prefix(tmp_path)
+    calls = installation.launchctl_calls
+
+    done = run("install.sh")
+    assert done.returncode == 0, done.stdout + done.stderr
+    user = f"gui/{os.getuid()}"
+    server, pill = str(installation.agent("server")), str(installation.agent("pill"))
+    assert calls.read_text().splitlines() == [
+        f"bootout {user}/dev.agent-eta.server",
+        f"bootstrap {user} {server}",
+        f"bootout {user}/dev.agent-eta.pill",
+        f"bootstrap {user} {pill}",
+    ]
+    helper = installation.support / "bin" / "eta-claude-hook"
+    before = (installation.version(), helper.read_bytes())
+
+    (tmp_path / "server-down").touch()
+    calls.unlink()
+    done = run("install.sh", STUB_VERSION="two")
+    assert done.returncode != 0 and "the old one is back" in done.stderr, done.stderr
+    assert (installation.version(), helper.read_bytes()) == before
+    versions = [p for p in (installation.support / "server").iterdir() if not p.is_symlink()]
+    assert versions == [before[0]]
+    assert "two" not in (installation.app / "Contents/Helpers/eta-claude-hook").read_text()
+    assert not Path(f"{installation.app}.old").exists()
+    # The new one was started, then the old one again; the pill was left running.
+    assert [line.split()[0] for line in calls.read_text().splitlines()] == [
+        "bootout",
+        "bootstrap",
+        "bootout",
+        "bootstrap",
+    ]
+
+    calls.unlink()
+    done = run("uninstall.sh")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert calls.read_text().splitlines() == [
+        f"bootout {user}/dev.agent-eta.pill",
+        f"bootout {user}/dev.agent-eta.server",
+    ]
