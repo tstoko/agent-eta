@@ -105,12 +105,22 @@ cp "$root/apps/mac/install/server.sh" "$support/server.sh.new"
 mkdir -p "$apps" "$agents"
 rm -rf "${app:?}.new" "${app:?}.old"
 ditto "$built" "$app.new"
-for label in dev.agent-eta.server dev.agent-eta.pill; do
-    cp "$root/apps/mac/install/$label.plist" "$work/$label.plist"
-done
-plutil -replace ProgramArguments.1 -string "$support/server.sh" "$work/dev.agent-eta.server.plist"
-plutil -replace ProgramArguments.0 -string "$app/Contents/MacOS/$executable" \
-    "$work/dev.agent-eta.pill.plist"
+# What each login item starts: LABEL PROGRAM...  (plutil's -replace adds to a list on some versions.)
+login_item() {
+    label=$1
+    shift
+    "$new/venv/bin/python" -I -c '
+import plistlib, sys
+template, target, *program = sys.argv[1:]
+with open(template, "rb") as file:
+    item = plistlib.load(file)
+item["ProgramArguments"] = program
+with open(target, "wb") as file:
+    plistlib.dump(item, file, sort_keys=False)' \
+        "$root/apps/mac/install/$label.plist" "$work/$label.plist" "$@"
+}
+login_item dev.agent-eta.server /bin/sh "$support/server.sh"
+login_item dev.agent-eta.pill "$app/Contents/MacOS/$executable"
 
 previous=$(readlink "$support/server/current" 2>/dev/null || true)
 switch_to() {

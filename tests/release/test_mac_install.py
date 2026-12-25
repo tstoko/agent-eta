@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import plistlib
 import shutil
 import signal
 import socket
@@ -157,6 +158,15 @@ def test_the_app_the_helper_and_the_login_items_are_in_place(installed: Installa
     pill = installed.agent("pill").read_text()
     assert "Agent ETA.app/Contents/MacOS/EtaPill" in pill.replace("&amp;", "&")
     assert not installed.launchctl_calls.exists()
+
+
+def test_the_login_items_start_exactly_these_programs(installed: Installation) -> None:
+    def program(name: str) -> object:
+        return plistlib.loads(installed.agent(name).read_bytes())["ProgramArguments"]
+
+    assert program("server") == ["/bin/sh", str(installed.support / "server.sh")]
+    executables = list((installed.app / "Contents" / "MacOS").iterdir())
+    assert program("pill") == [str(executables[0])]
 
 
 def test_what_is_in_the_support_folder_is_private(installed: Installation) -> None:
