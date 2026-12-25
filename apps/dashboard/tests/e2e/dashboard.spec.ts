@@ -203,6 +203,43 @@ test("moving between pages keeps focus and title in step, and settings last", as
   );
 });
 
+test("an open page asks only when something changed", async ({ browser, server }) => {
+  const task = { task_type: "agent_run", task_category: "import", workflow_id: "w" };
+  await server.send([
+    server.event("task_started", "r-done", "done.a", 60, task),
+    server.event("task_completed", "r-done", "done.a", 30, task),
+    server.event("run_completed", "r-done", "r-done.run", 30, { ...task, status: "completed" }),
+    server.event("task_started", "r-open", "open.a", 20, task),
+  ]);
+  const key = server.makeKey("read,admin");
+  const look = async (path: string): Promise<void> => {
+    // A context of its own: browsers share about six connections between the tabs of one.
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const asked: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith("/v1/")) asked.push(`${request.method()} ${pathname}`);
+    });
+    await open(page, server, path, key);
+    await expect(page.getByRole("status").getByText("Live")).toBeVisible();
+    await page.waitForTimeout(1_500);
+    asked.length = 0;
+    await page.waitForTimeout(2_000);
+    // Forecasts are renewed once a minute, which can fall into this time.
+    expect(asked.length, `${path}: ${asked.slice(0, 5).join(", ")}`).toBeLessThanOrEqual(3);
+    await context.close();
+  };
+  const paths = [
+    ["", "runs/r-done", "runs/r-open"],
+    ["tasks/done.a", "tasks/open.a", "workflows"],
+    ["workflows/w", "calibration", "data"],
+  ];
+  for (const together of paths) {
+    await Promise.all(together.map((path) => look(`/dashboard/${path}`)));
+  }
+});
+
 const part = (page: Page, name: string) => page.getByRole("region", { name });
 
 test("data and privacy: export, deleting a run while another page shows it, retention", async ({

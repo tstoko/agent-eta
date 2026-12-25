@@ -7,6 +7,8 @@ import { hasEnded } from "./state.ts";
 /** A forecast shared with other viewers may be this old if nothing was reported since. */
 const MAX_AGE_SECONDS = 55;
 const RENEW_MS = 60_000;
+/** Always the same object: pages load again when what this hook returns has changed. */
+const NONE: Record<string, CurrentTaskForecast> = {};
 
 export function useTaskForecasts(
   tasks: readonly TaskListItem[] | undefined,
@@ -28,5 +30,5 @@ export function useTaskForecasts(
   useEffect(() => {
     if (tasks !== undefined) reload();
   }, [tasks, reload]);
-  return forecasts.data?.forecasts ?? {};
+  return forecasts.data?.forecasts ?? NONE;
 }
