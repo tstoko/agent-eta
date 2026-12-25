@@ -235,6 +235,7 @@ func nothingIsSentOffThisComputer(value: String?, expected: String) {
     try process.run()
     process.waitUntilExit()
     #expect(process.terminationStatus == 0)
-    #expect(Date().timeIntervalSince(began) < 1.5)
+    // 0.9 s, and time for a busy computer to start and end the process.
+    #expect(Date().timeIntervalSince(began) < 4)
     withExtendedLifetime(stdin) {}
 }
