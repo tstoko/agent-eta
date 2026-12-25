@@ -1,0 +1,261 @@
+:root {
+  color-scheme: light dark;
+  --ink: #1d2327;
+  --muted: #586069;
+  --paper: #ffffff;
+  --line: #d5dade;
+  --control: #f1f4f5;
+  --accent: #0b6b61;
+  --on-accent: #ffffff;
+  --warn: #8a4b00;
+  --danger: #a32222;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #eceff1;
+    --muted: #a9b2ba;
+    --paper: #1f2427;
+    --line: #434b51;
+    --control: #2c3337;
+    --accent: #6fd0c2;
+    --on-accent: #10201d;
+    --warn: #f0b36a;
+    --danger: #ff9b93;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  width: 392px;
+  max-width: 100%;
+  min-height: 320px;
+  margin: 0 auto;
+  color: var(--ink);
+  background: var(--paper);
+  font:
+    13px/1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 15px;
+}
+h2 {
+  font-size: 13.5px;
+}
+ul {
+  list-style: none;
+}
+.top {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px 0;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+[role="tablist"] {
+  display: flex;
+  gap: 4px;
+}
+[role="tab"] {
+  padding: 6px 8px 9px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 4px 4px 0 0;
+}
+[role="tab"][aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+main {
+  display: grid;
+  gap: 16px;
+  padding: 14px 16px 18px;
+}
+section,
+form {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+section + section {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+main > section > ul,
+form,
+.confirm {
+  width: 100%;
+}
+.sites {
+  border-top: 1px solid var(--line);
+}
+.intro + .sites {
+  margin-top: -2px;
+}
+main > .sites:first-child {
+  margin-top: -14px;
+  border-top: 0;
+}
+.site {
+  display: grid;
+  gap: 3px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+.warn {
+  color: var(--warn);
+}
+.problem {
+  padding: 8px 16px;
+  color: var(--danger);
+}
+main > .problem {
+  padding: 0;
+}
+.history li {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  gap: 8px;
+  align-items: start;
+  padding: 7px 0;
+}
+.history li + li {
+  border-top: 1px solid var(--line);
+}
+.mark {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+}
+.mark.completed {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.mark.running {
+  border-color: var(--accent);
+}
+.mark.failed {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+button,
+input,
+select,
+textarea {
+  color: inherit;
+  font: inherit;
+}
+button {
+  padding: 5px 11px;
+  background: var(--control);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.primary {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+button.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+button.quiet {
+  padding: 2px 6px;
+  color: var(--muted);
+  background: none;
+  border-color: transparent;
+  font-size: 12px;
+}
+[role="tab"]:hover,
+button.quiet:hover:not(:disabled) {
+  color: var(--ink);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.check input {
+  accent-color: var(--accent);
+}
+.field {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.field.column {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+}
+input[type="url"],
+input[type="password"],
+select,
+textarea {
+  padding: 5px 8px;
+  background: var(--paper);
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+}
+textarea {
+  width: 100%;
+  font:
+    11px/1.4 ui-monospace,
+    Menlo,
+    monospace;
+  resize: vertical;
+}
+.confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+}
+#address-problem:empty {
+  display: none;
+}

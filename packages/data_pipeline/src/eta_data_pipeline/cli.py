@@ -16,13 +16,23 @@ from eta_api.config import get_settings
 from eta_api.db import Database
 from eta_api.models import DataQualityReport, ImportBatch, TrainingSnapshot
 from eta_data_sources import RightsError, load_catalogue
+from eta_evaluation.selection import SCENARIOS
 from sqlalchemy import select
 
 from eta_data_pipeline.attribution import render_attribution
 from eta_data_pipeline.cache import DEFAULT_CACHE, fetch
 from eta_data_pipeline.evaluation_runs import run_evaluation, write_report
 from eta_data_pipeline.fixtures import make_fixture
-from eta_data_pipeline.importer import fixture_input, pinned_input, run_import, sync_all
+from eta_data_pipeline.importer import (
+    UnreadableSourceError,
+    fixture_input,
+    pinned_input,
+    run_import,
+    sync_all,
+)
+from eta_data_pipeline.predictor_runs import run_predictor_evaluation, write_predictor_report
+from eta_data_pipeline.rights import as_json, ledger, reconcile, render_ledger, withdraw
+from eta_data_pipeline.selection_runs import render_selection, run_selection, write_selection
 from eta_data_pipeline.snapshots import create_snapshot
 
 FIXTURES_ROOT = Path("tests/fixtures/sources")
@@ -72,6 +82,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--target-type", required=True)
     s.add_argument("--source", action="append")
     s.add_argument("--time-semantics", action="append")
+    s.add_argument(
+        "--include-unsuccessful",
+        action="store_true",
+        help="also keep failed/cancelled/unknown rows as history (never as success durations)",
+    )
 
     e = sub.add_parser("evaluate", help="time-separated baseline evaluation of a snapshot")
     e.add_argument("snapshot_id")
@@ -79,9 +94,43 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--min-n", type=int, default=30)
     e.add_argument("--out", type=Path)
 
+    ep = sub.add_parser(
+        "evaluate-predictor", help="compare eta_predictor with the baselines on the same split"
+    )
+    ep.add_argument("snapshot_id")
+    ep.add_argument("--train-fraction", type=float, default=0.7)
+    ep.add_argument("--min-n", type=int, default=30)
+    ep.add_argument(
+        "--max-test-rows", type=int, default=5000, help="outcome-independent subsample per source"
+    )
+    ep.add_argument("--out", type=Path)
+
+    cs = sub.add_parser(
+        "compare-settings", help="compare predictor settings on the training sessions only"
+    )
+    cs.add_argument("snapshot_id")
+    cs.add_argument("--source", default="uw_syfi_tracelab")
+    cs.add_argument("--settings", type=Path, required=True, help="JSON: name -> config overrides")
+    cs.add_argument("--only", help="comma-separated names from --settings; must include base")
+    cs.add_argument("--scenario", action="append", choices=SCENARIOS)
+    cs.add_argument("--limit", type=int, default=1000, help="rows per origin and checkpoint")
+    cs.add_argument("--out", type=Path, required=True)
+
     a = sub.add_parser("attribution", help="write the rights/attribution manifest")
     a.add_argument("--fixtures", type=Path, default=FIXTURES_ROOT)
     a.add_argument("--out", type=Path, default=FIXTURES_ROOT / "ATTRIBUTION.md")
+
+    w = sub.add_parser(
+        "withdraw", help="stop using a source, and invalidate everything made from it"
+    )
+    w.add_argument("source_id")
+    w.add_argument("--reason", required=True, help="recorded, at most 200 characters")
+    w.add_argument("--delete-records", action="store_true", help="also delete its imported records")
+
+    le = sub.add_parser(
+        "ledger", help="rights of every source, and everything that was made from it"
+    )
+    le.add_argument("--json", action="store_true")
 
     args = p.parse_args(argv)
     catalogue = load_catalogue()
@@ -125,6 +174,25 @@ def main(argv: list[str] | None = None) -> int:
             if args.cmd == "sources":  # sync
                 sync_all(session, catalogue)
                 print(f"synced {len(catalogue.sources)} sources")
+            elif args.cmd == "withdraw":
+                gone = withdraw(
+                    session,
+                    catalogue,
+                    args.source_id,
+                    args.reason,
+                    delete_records=args.delete_records,
+                )
+                _print(vars(gone))
+                print(
+                    "This counts for this database. To make it last, change the source's "
+                    "rights_status in catalogue.toml as well."
+                    + (" These files still contain it: see `files`." if gone.files else ""),
+                    file=sys.stderr,
+                )
+            elif args.cmd == "ledger":
+                reconcile(session, catalogue)
+                found = ledger(session, catalogue)
+                print(as_json(found) if args.json else render_ledger(found), end="")
             elif args.cmd == "import":
                 so = catalogue.get(args.source_id)
                 inp = (
@@ -178,6 +246,7 @@ def main(argv: list[str] | None = None) -> int:
                     target_type=args.target_type,
                     sources=args.source,
                     time_semantics=args.time_semantics,
+                    include_unsuccessful=args.include_unsuccessful,
                 )
                 _print(
                     {
@@ -196,10 +265,41 @@ def main(argv: list[str] | None = None) -> int:
                     print(write_report(run, snap_row, args.out))
                 else:
                     _print(run.results)
+            elif args.cmd == "evaluate-predictor":
+                run = run_predictor_evaluation(
+                    session,
+                    args.snapshot_id,
+                    train_fraction=args.train_fraction,
+                    min_n=args.min_n,
+                    max_test_rows=args.max_test_rows,
+                )
+                snap_row = session.get(TrainingSnapshot, args.snapshot_id)
+                assert snap_row is not None
+                if args.out:
+                    print(write_predictor_report(run, snap_row, args.out))
+                else:
+                    _print(run.results)
+            elif args.cmd == "compare-settings":
+                settings = json.loads(args.settings.read_text())
+                if args.only:
+                    settings = {name: settings[name] for name in args.only.split(",")}
+                result = run_selection(
+                    session,
+                    args.snapshot_id,
+                    source=args.source,
+                    settings=settings,
+                    scenarios=args.scenario or SCENARIOS,
+                    limit=args.limit,
+                )
+                write_selection(result, args.out)
+                print(render_selection([result]))
         return 0
     except RightsError as exc:
         print(f"rights gate: {exc}", file=sys.stderr)
         return 3
+    except UnreadableSourceError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     except (KeyError, FileNotFoundError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

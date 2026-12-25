@@ -1,0 +1,13 @@
+*
+!apps/
+!apps/**
+!packages/
+!packages/local_predictor/
+!packages/local_predictor/**
+**/dist
+**/dist-e2e
+**/test-results
+**/package-lock.json
+**/node_modules
+*.md
+apps/dashboard/src/api/types.ts

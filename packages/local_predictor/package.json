@@ -1,0 +1,12 @@
+{
+  "name": "@agent-eta/local-predictor",
+  "license": "Apache-2.0",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p . && tsc -p tsconfig.src.json",
+    "test": "vitest run"
+  }
+}

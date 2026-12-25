@@ -14,16 +14,30 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from eta_api.auth import create_api_key
+from eta_api import cli
+from eta_api.auth import create_api_key, parse_scopes
 from eta_api.cli import alembic_config, migrate
-from eta_api.config import Settings
+from eta_api.config import Settings, get_settings
 from eta_api.db import Database
+from eta_api.deps import get_now
 from eta_api.main import create_app
 from eta_api.models import Workspace
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-TABLES = ["task_dependencies", "tasks", "runs", "events", "api_keys", "workspaces"]
+TABLES = [
+    "maintenance_leases",
+    "workflow_forecasts",
+    "workflow_graphs",
+    "workflows",
+    "predictions",
+    "task_dependencies",
+    "tasks",
+    "runs",
+    "events",
+    "api_keys",
+    "workspaces",
+]
 T0 = datetime(2026, 11, 16, 14, 0, tzinfo=UTC)
 
 
@@ -47,9 +61,19 @@ def db(database_url: str) -> Iterator[Database]:
     database.engine.dispose()
 
 
-def make_client(db: Database, auth_mode: str = "api_key", host: str = "127.0.0.1") -> TestClient:
-    settings = Settings(database_url=db.url, auth_mode=auth_mode)  # type: ignore[arg-type]
-    return TestClient(create_app(settings, db), client=(host, 50000))
+def make_client(
+    db: Database,
+    auth_mode: str = "api_key",
+    host: str = "127.0.0.1",
+    now: datetime | None = None,
+    **settings_: Any,
+) -> TestClient:
+    settings = Settings(database_url=db.url, auth_mode=auth_mode, **settings_)  # type: ignore[arg-type]
+    app = create_app(settings, db)
+    if now is not None:
+        app.dependency_overrides[get_now] = lambda: now
+    base = "http://127.0.0.1" if auth_mode == "local" else "http://testserver"
+    return TestClient(app, client=(host, 50000), base_url=base)
 
 
 @pytest.fixture
@@ -71,6 +95,22 @@ def workspace(db: Database) -> Callable[[str], dict[str, str]]:
         return {"Authorization": f"Bearer {raw}"}
 
     return _make
+
+
+def key_for(
+    db: Database,
+    workspace_id: str,
+    scopes: str = "ingest read admin",
+    expires_at: datetime | None = None,
+) -> dict[str, str]:
+    """Headers with another key of a workspace; creates the workspace if needed."""
+    with db.sessionmaker() as s:
+        if s.get(Workspace, workspace_id) is None:
+            s.add(Workspace(id=workspace_id, name=workspace_id))
+            s.flush()
+        raw = create_api_key(s, workspace_id, "test", parse_scopes(scopes), expires_at)
+        s.commit()
+    return {"Authorization": f"Bearer {raw}"}
 
 
 _ids = count(1)
@@ -107,3 +147,12 @@ def ev(
 @pytest.fixture
 def alembic_cfg(database_url: str) -> Any:
     return alembic_config(database_url)
+
+
+@pytest.fixture
+def run_cli(db: Database, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., int]]:
+    """Run ``eta-api`` on the test database."""
+    monkeypatch.setenv("ETA_DATABASE_URL", db.url)
+    get_settings.cache_clear()
+    yield lambda *args: cli.main(list(args))
+    get_settings.cache_clear()

@@ -46,22 +46,31 @@ class Parser(Protocol):
 
 def h(*parts: object, n: int = 24) -> str:
     """Stable short hash for upstream identifiers (never store them verbatim)."""
-    return hashlib.sha256("|".join(str(p) for p in parts).encode()).hexdigest()[:n]
+    return hashlib.sha256(
+        "|".join(str(p) for p in parts).encode(errors="surrogatepass")
+    ).hexdigest()[:n]
 
 
 def ms_to_dt(ms: int | float | None) -> datetime | None:
+    """Moment of an epoch time in milliseconds; None if there is no such moment."""
     if ms is None or isinstance(ms, bool):
         return None
-    return datetime.fromtimestamp(ms / 1000, tz=UTC)
-
-
-def iso_to_dt(value: str | None) -> datetime | None:
-    if not value:
+    try:
+        return datetime.fromtimestamp(ms / 1000, tz=UTC)
+    except (ValueError, OverflowError, OSError):
         return None
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if dt.tzinfo is None:
-        return None  # naive timestamps are ambiguous: treat as missing, never assume UTC
-    return dt.astimezone(UTC)
+
+
+def iso_to_dt(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            return None  # naive timestamps are ambiguous: treat as missing, never assume UTC
+        return dt.astimezone(UTC)
+    except (ValueError, OverflowError):
+        return None  # whatever it is, its text must not end up in an error message
 
 
 def seconds_between(start: datetime | None, end: datetime | None) -> float | None:
@@ -74,7 +83,13 @@ def short(value: Any, limit: int = 80) -> str | None:
     """Categorical string or None; longer strings are treated as content and dropped."""
     if value is None or not isinstance(value, str):
         return None
-    return value if len(value) <= limit else None
+    if len(value) > limit or "\0" in value or (not value.isascii() and _has_surrogate(value)):
+        return None
+    return value
+
+
+def _has_surrogate(value: str) -> bool:
+    return any("\ud800" <= c <= "\udfff" for c in value)
 
 
 def as_dict(value: Any) -> dict[str, Any]:
@@ -86,9 +101,14 @@ def as_list(value: Any) -> list[Any]:
 
 
 def num(value: Any) -> int | float | None:
+    """A number that can be stored and calculated with, or None."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return value
+    return value if abs(value) <= _LARGEST else None  # also false for "not a number"
+
+
+#: Also a clock in nanoseconds since 1970 is smaller.
+_LARGEST = 2**63 - 1
 
 
 def load_json_lines(lines: Iterable[tuple[int, str]]) -> Iterator[tuple[int, Any]]:

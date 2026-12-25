@@ -24,6 +24,7 @@ ALL_TABLES = [
     "tasks",
     "runs",
     "events",
+    "training_permissions",
     "api_keys",
     "workspaces",
 ]

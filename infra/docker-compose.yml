@@ -1,28 +1,62 @@
-# Local development stack: PostgreSQL + API. Dashboard/extension join in later milestones.
+# PostgreSQL and the API, which also serves the dashboard at /dashboard/. With `--profile tls` also a
+# reverse proxy that gets a certificate. Guide: docs/self-hosting.md.
+#
+# Settings come from infra/.env (see infra/.env.example); `make up` creates it with a random
+# database password. There is no default password.
 name: agent-eta
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
     environment:
       POSTGRES_USER: eta
-      POSTGRES_PASSWORD: eta
+      POSTGRES_PASSWORD: ${ETA_POSTGRES_PASSWORD:?set ETA_POSTGRES_PASSWORD in infra/.env, see infra/.env.example}
       POSTGRES_DB: eta
-    ports: ["127.0.0.1:5432:5432"]
+    # No port is published: only the API reaches the database.
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U eta"]
+      # Over TCP: while the database is being created, a temporary server answers on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U eta -d eta"]
       interval: 2s
+      timeout: 5s
       retries: 30
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
   api:
     build:
       context: ..
       dockerfile: services/api/Dockerfile
+    image: agent-eta-api
     environment:
-      ETA_DATABASE_URL: postgresql+psycopg://eta:eta@postgres:5432/eta
+      ETA_DATABASE_URL: postgresql+psycopg://eta:${ETA_POSTGRES_PASSWORD}@postgres:5432/eta
       # api_key mode: inside a container the client is not loopback, so local mode would 403.
       ETA_AUTH_MODE: api_key
+      # Whose X-Forwarded-* headers are believed. See docs/self-hosting.md before changing it.
+      FORWARDED_ALLOW_IPS: ${ETA_FORWARDED_ALLOW_IPS:-127.0.0.1}
+    # Only this computer. Others come in through the reverse proxy.
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       postgres: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 20s
+    restart: unless-stopped
+  proxy:
+    profiles: [tls]
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    environment:
+      ETA_DOMAIN: ${ETA_DOMAIN:-localhost}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
 volumes:
   pgdata:
+  caddy_data:
+  caddy_config:

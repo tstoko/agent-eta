@@ -3,6 +3,10 @@ on:
   push:
   pull_request:
 
+# The token can read the code and nothing else. Actions are pinned by commit: a tag can be moved.
+permissions:
+  contents: read
+
 jobs:
   python:
     runs-on: ubuntu-latest
@@ -17,8 +21,8 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U eta" --health-interval 2s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
       - run: uv python install 3.12
       - run: uv sync --all-packages --frozen
       - name: Lint
@@ -39,18 +43,120 @@ jobs:
           uv run eta-data import uw_syfi_tracelab --fixture tests/fixtures/sources/uw_syfi_tracelab --replay
           SNAP=$(uv run eta-data snapshot --name ci --target-type model_call | python -c "import json,sys; print(json.load(sys.stdin)['snapshot_id'])")
           uv run eta-data evaluate "$SNAP" --min-n 10 --out /tmp/eval
+          SNAP=$(uv run eta-data snapshot --name ci-m2 --target-type model_call --include-unsuccessful | python -c "import json,sys; print(json.load(sys.stdin)['snapshot_id'])")
+          uv run eta-data evaluate-predictor "$SNAP" --min-n 10 --out /tmp/eval_m2
           uv run eta-data attribution --out /tmp/ATTRIBUTION.md
           diff -u tests/fixtures/sources/ATTRIBUTION.md /tmp/ATTRIBUTION.md
+      - name: Five-agent demo (simulated, then live against a server)
+        env:
+          ETA_DATABASE_URL: sqlite:////tmp/demo.db
+          ETA_AUTH_MODE: local
+        run: |
+          make five-agents-simulated
+          make migrate
+          uv run eta-api serve > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/readyz && break; sleep 1; done
+          make five-agents || { cat /tmp/serve.log; exit 1; }
+      - name: Integrations install outside the workspace, with and without extras
+        run: sh examples/integrations/check_install.sh
       - name: OpenAPI is up to date
         run: uv run eta-api openapi > /tmp/openapi.json && diff -u docs/openapi.json /tmp/openapi.json
 
-  compose:
+  web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Build and start stack
-        run: docker compose -f infra/docker-compose.yml up --build -d --wait
-      - name: Readiness
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - run: uv python install 3.12
+      - run: uv sync --all-packages --frozen
+      - run: npm ci
+      - run: npx playwright install --with-deps --no-shell chromium
+      - name: Extension in Chromium on synthetic pages, sync against a real API
+        run: make extension-test
+      - name: Store package builds reproducibly and passes its content check
+        run: make extension-package
+
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - run: uv python install 3.12
+      - run: uv sync --all-packages --frozen
+      - run: npm ci
+      - run: npx playwright install --with-deps --no-shell chromium
+      - name: Built dashboard in Chromium against a real API
+        run: make dashboard-test
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - name: Known vulnerabilities in the locked dependencies
+        run: make audit
+
+  # The only place where the image, the Compose file and the proxy configuration are run.
+  compose:
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: infra/docker-compose.yml
+      COMPOSE_PROFILES: tls
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Settings with a random database password
+        run: make infra/.env && echo "ETA_DOMAIN=localhost" >> infra/.env
+      - name: Build and start the stack with the proxy
+        run: docker compose up --build -d --wait --wait-timeout 300
+      - name: The API runs as an unprivileged user
+        run: test "$(docker compose exec -T api id -u)" = 10001
+      - name: The image carries the licence and the notice
         run: |
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/readyz && exit 0; sleep 2; done
-          docker compose -f infra/docker-compose.yml logs; exit 1
+          docker compose exec -T api cat /app/LICENSE | diff - LICENSE
+          docker compose exec -T api cat /app/NOTICE | diff - NOTICE
+      - name: Use it, directly and through the proxy
+        run: |
+          key=$(docker compose exec -T api eta-api create-workspace wk_ci | python3 -c 'import json,sys; print(json.load(sys.stdin)["api_key"])')
+          echo "::add-mask::$key"
+          echo "ETA_CI_KEY=$key" >> "$GITHUB_ENV"
+          infra/smoke-test.sh http://127.0.0.1:8000 "$key"
+          curl -ksf --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null https://localhost/readyz
+          infra/smoke-test.sh https://localhost "$key" --insecure
+      - name: Back up and restore as in the self-hosting guide
+        run: |
+          docker compose exec -T postgres pg_dump -U eta -Fc eta > /tmp/eta.dump
+          docker compose stop api
+          docker compose exec -T postgres dropdb -U eta --force eta
+          docker compose exec -T postgres createdb -U eta eta
+          docker compose exec -T postgres pg_restore -U eta --exit-on-error -d eta < /tmp/eta.dump
+          docker compose start api
+          curl -sf --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:8000/readyz
+          curl -sf -H "Authorization: Bearer $ETA_CI_KEY" http://127.0.0.1:8000/v1/runs | grep -q smoke-
+      - name: Logs
+        if: failure()
+        run: docker compose logs

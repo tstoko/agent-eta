@@ -1,132 +1,115 @@
-# Universal AI ETA — build handoff
+# Universal AI ETA
 
-**Status:** M0, M1 and M1.5 implemented (Python backend): canonical events and run/task history; rights-gated, metadata-only public trace imports with a reproducible baseline evaluation. No forecasting API yet (M2), no browser extension or dashboard yet. See [`docs/STATUS.md`](docs/STATUS.md).
+**How long will this AI task still take?** Universal AI ETA records how long model calls, agent steps and whole
+workflows took, and estimates the next one from comparable ones: a range and a finish time, or an honest "not enough
+history". It works with any model that something can observe, and it only observes: it never starts, stops or changes
+anything.
 
-**What to give a coding agent:** Open this folder as the project requirements and instruct it to read `AGENTS.md` first. Then implement `MILESTONES.md` in order while treating `PRODUCT_SPEC.md`, `TECHNICAL_SPEC.md`, and `DATA_INGESTION.md` as the source of truth.
+**Status: beta, not released.** Nothing is published to a store or package index. The code is
+[Apache-2.0](LICENSE); samples of public data in it keep their own licences ([NOTICE](NOTICE)).
 
-## Documents
+## What works, and what does not
 
-- `PRODUCT_SPEC.md` — product decisions, users, workflows, scope, UX, acceptance criteria.
-- `TECHNICAL_SPEC.md` — architecture, event schema, prediction algorithms, API, security, model integrations and tests.
-- `DATA_INGESTION.md` — verified public trace sources, opt-in integrations, licence gates, provenance, quality control, normalisation and evaluation.
-- `MILESTONES.md` — ordered, independently verifiable engineering deliverables.
-- `AGENTS.md` — operating instructions for the coding agent; non-goals and quality bar.
+| Works, and is tested | Does not work yet, or is unverified |
+|---|---|
+| Recording tasks, runs and workflows through an SDK, OpenTelemetry or HTTP | **The browser extension has never been tried on the live ChatGPT and Claude sites** |
+| Task and workflow forecasts with ranges, and refusals without history | Estimates are [only a little better than simple statistics](docs/releases/0.1.0-beta.md), and their ranges are often too narrow |
+| A live dashboard with dependencies, bottlenecks and past estimates | Accuracy for whole agent runs and workflows has never been measured |
+| A self-hosted server on SQLite or PostgreSQL | The container setup has not been run yet |
+| A predictor on your device in the browser extension | No Firefox, Safari or mobile; no accounts or hosted service |
 
-## One-sentence product
+It cannot see inside a closed model or provider. What each integration can and cannot observe is listed in
+[capabilities](docs/capabilities.md).
 
-A cross-model ETA prediction and multi-agent workflow-forecasting system, accessible as an easy-to-install standalone browser extension for everyday users and as an SDK/API for developer-run agents.
+## Start in five minutes
 
-## Product boundaries
+Get a checkout of this repository first. The commands run from its root.
 
-No integration can reveal a closed provider's internal state unless the provider exposes that state. Browser observations are lower-confidence estimates; SDK/instrumentation-based predictions can use richer event data. The engine must label source, confidence, and coverage. **Never claim universal automatic coverage without an integration.**
+### I use ChatGPT or Claude
 
-## Build order
-
-1. Schema and event ingestion (M0–M1).
-2. Licensed, provenance-tracked public trace import and evaluation foundation (M1.5).
-3. Historical estimator with honest uncertainty (M2).
-4. Dependency-aware workflow simulator (M3).
-5. Chrome extension observers for ChatGPT and Claude (M4).
-6. Live dashboard, developer SDK, calibration and release hardening (M5–M6).
-
-Avoid building automatic agent assignment, a marketplace, or a full SaaS billing system in v1.
-
-## Public trace data status
-
-Rights decisions are recorded in [`catalogue.toml`](packages/data_sources/src/eta_data_sources/catalogue.toml) (deny by default). As of 2026-11-17:
-
-| Source | Status | Imported |
-|---|---|---|
-| Harvard FreeInference (CC BY 4.0) | `metadata_only`: research, training, small samples | one pinned day (17 sessions) |
-| UW SyFI TraceLab v0.0.1 (CC BY 4.0) | `metadata_only`: research, training, small samples | full pinned release |
-| AgentTrace (Apache-2.0) | `metadata_only`: research, training, small samples | one pinned file (200 runs) |
-| Exgentic chat-only v2, Exgentic full, Trace Commons | `review_required` | nothing (Exgentic parser tested on a synthetic fixture only) |
-
-Not approved for hosted production or cross-tenant pooling. Baseline results: [`docs/evaluations/m1_5_baseline`](docs/evaluations/m1_5_baseline/README.md). Attribution: [`tests/fixtures/sources/ATTRIBUTION.md`](tests/fixtures/sources/ATTRIBUTION.md).
-
-## Quickstart
-
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.12 (`uv python install 3.12`). No paid services or API keys.
+The extension is not in the Chrome Web Store; you build it. Needs Node 22 or later.
 
 ```bash
-make setup                    # uv sync --all-packages
-make check                    # ruff + mypy --strict + pytest (SQLite)
+make web-setup
 ```
-
-The Makefile runs everything with `uv run --no-sync` and exports `PYTHONPATH` for the workspace `src/` dirs. Outside `make`, use `uv run …` as shown below.
-
-Run the API locally with zero setup (SQLite, unauthenticated loopback-only dev mode):
 
 ```bash
-export ETA_AUTH_MODE=local ETA_DATABASE_URL=sqlite:///./.data/eta.db
-uv run eta-api migrate
-uv run eta-api serve          # http://127.0.0.1:8000/docs
-uv run python examples/sample_task_flow/demo.py    # in another shell
+make extension
 ```
 
-With API keys (how any non-loopback deployment must run):
+In Chrome open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select
+`apps/extension/dist`. Open the extension's popup and allow a site. It needs no account or server, and it has nothing to
+estimate from until about five comparable responses have finished.
+
+This has been tested in Playwright's Chromium on imitated pages only. Please do the
+[smoke test](docs/extension-smoke-test.md) before you rely on it. [More about the extension](docs/extension.md) and its
+[privacy policy](docs/privacy-policy.md).
+
+### I build agents
+
+Needs [uv](https://docs.astral.sh/uv/) and Python 3.12 (`uv python install 3.12`). No API key or paid service. Start a
+server that accepts requests from this machine only, and leave it running:
 
 ```bash
-export ETA_AUTH_MODE=api_key
-uv run eta-api migrate
-uv run eta-api create-workspace wk_demo    # prints a one-time API key
-uv run eta-api serve
-uv run python examples/sample_task_flow/demo.py --api-key <key>
+make setup
 ```
-
-PostgreSQL via Docker Compose:
 
 ```bash
-docker compose -f infra/docker-compose.yml up --build -d
-docker compose -f infra/docker-compose.yml exec api eta-api create-workspace wk_demo
+ETA_AUTH_MODE=local make migrate serve
 ```
 
-Run the test suite against PostgreSQL: `ETA_TEST_DATABASE_URL=postgresql+psycopg://eta:eta@localhost:5432/eta uv run pytest`.
-
-**macOS note:** this uv version can leave `.venv` and its editable-install `.pth` files flagged hidden, and Python skips hidden `.pth` files (`ModuleNotFoundError: eta_api`). `make` targets are unaffected; for ad-hoc commands, export the same `PYTHONPATH` as the Makefile.
-
-### Public trace data (M1.5)
+In a second terminal, record real work, build history and ask for forecasts:
 
 ```bash
-export ETA_DATABASE_URL=sqlite:///./.data/m15.db
-uv run eta-api migrate
-uv run eta-data sources list                      # rights status of every source
-make data-import-fixtures                         # committed metadata-only fixtures, no network
-
-# Full pinned artifacts (explicit download, refused for uncleared sources, sha256-verified):
-uv run eta-data fetch uw_syfi_tracelab release_v0.0.1_jsonl     # 53.6 MB into .data/source_cache
-uv run eta-data import uw_syfi_tracelab --artifact release_v0.0.1_jsonl
-uv run eta-data batches
-uv run eta-data quality <batch_id>
-uv run eta-data snapshot --name calls --target-type model_call
-uv run eta-data evaluate <snapshot_id> --out docs/evaluations/my_run
+make sdk-quickstart
 ```
 
-Imports are idempotent (`--replay` re-reads and inserts nothing new) and resume from their last committed chunk after an interruption.
-
-### Layout
-
-```text
-packages/schemas/       eta_schemas: canonical event schema v1 + historical record schema
-packages/data_sources/  eta_data_sources: rights catalogue + metadata-only parsers
-packages/data_pipeline/ eta_data_pipeline: import, quarantine, quality, snapshots, `eta-data` CLI
-packages/evaluation/    eta_evaluation: time-split baselines and metrics (pure)
-services/api/       eta_api: FastAPI app, SQLAlchemy models, Alembic migrations, lifecycle reducer, CLI
-examples/           sample_task_flow demo (stdlib HTTP client)
-tests/fixtures/     event fixtures; sources/ = pinned metadata-only trace samples + ATTRIBUTION.md
-infra/              docker-compose.yml (PostgreSQL + API)
-docs/               status, ADRs, generated OpenAPI
+```bash
+make five-agents
 ```
 
-### API (v1, implemented)
+For the dashboard at <http://127.0.0.1:8000/dashboard/> also build it once (Node 22 or later):
 
-| Method | Path | Notes |
-|---|---|---|
-| POST | `/v1/events` | Batch ≤1000; atomic validation; idempotent on `(workspace, event_id)` |
-| GET | `/v1/runs` | `status`, `workflow_id`, `limit`, `offset` |
-| GET | `/v1/runs/{id}` | Run, derived task states, finish-to-start dependencies |
-| GET | `/v1/runs/{id}/events` | Stable-ordered event log |
-| GET | `/v1/tasks/{id}` | Task state + its events + lifecycle anomalies |
-| GET | `/healthz`, `/readyz` | Liveness / DB readiness |
+```bash
+make web-setup dashboard
+```
 
-Forecast, workflow, stream, export and delete endpoints in `TECHNICAL_SPEC.md` §8 are **not implemented yet**.
+Then instrument your own code with the [developer guide](docs/developer-guide.md): Python SDK, OpenTelemetry GenAI
+spans or the OpenAI Agents SDK.
+
+### I run it for a team
+
+Needs Docker with Compose. **These commands have not been run by the authors**: the development machine has no Docker.
+
+```bash
+make up
+```
+
+```bash
+docker compose -f infra/docker-compose.yml exec api eta-api create-workspace wk_team
+```
+
+The second command prints an API key once. The dashboard is at <http://127.0.0.1:8000/dashboard/>, reachable from that
+machine only. Read the [self-hosting guide](docs/self-hosting.md) before anyone else reaches it: TLS, backups, upgrades,
+and what to watch.
+
+You decide what is kept: export everything, delete runs or the workspace, set a retention period, and give each client a
+key with only the rights it needs. See the [security review](docs/security-review.md) for what was checked.
+
+## How a forecast should be read
+
+- P80 is the time by which eight in ten comparable executions finished; P50 and P90 read the same way. Every time
+  means "if this one completes": failure and retries are not predicted.
+- No number is shown without enough comparable history. `reason` says what is missing.
+- Only your own history is used. The public traces in this repository are for research and evaluation.
+
+## Documentation
+
+| | |
+|---|---|
+| Use it | [Browser extension](docs/extension.md) · [Dashboard](docs/dashboard.md) · [Developer guide](docs/developer-guide.md) · [SDK](packages/py_sdk/README.md) · [OpenTelemetry](packages/otel_mapper/README.md) |
+| Run it | [Self-hosting](docs/self-hosting.md) · [HTTP API](docs/openapi.json) · [Capabilities](docs/capabilities.md) |
+| Trust it | [Release notes](docs/releases/0.1.0-beta.md) · [Privacy policy](docs/privacy-policy.md) · [Security](SECURITY.md) · [Licence](LICENSE) · [Dependency licences](docs/licences.md) |
+| How it works | [Predictor](docs/predictor.md) · [Workflows](docs/workflow.md) · [Evaluations](docs/evaluations) · [Decisions](docs/adr) |
+| Change it | [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Versioning](docs/versioning.md) · [Milestone status](docs/STATUS.md) |
+| Specification | [Product](PRODUCT_SPEC.md) · [Technical](TECHNICAL_SPEC.md) · [Data ingestion](DATA_INGESTION.md) · [Milestones](MILESTONES.md) · [Agent instructions](AGENTS.md) |

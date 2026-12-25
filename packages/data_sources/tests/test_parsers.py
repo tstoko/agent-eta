@@ -247,3 +247,71 @@ def test_naive_timestamps_are_not_assumed_utc() -> None:
     }
     items = parse_lines("syfi_rounds_v1", [row])
     assert [i.reason for i in items if isinstance(i, Rejection)] == ["no_output_event"]
+
+
+HOSTILE: list[object] = [
+    None,
+    "",
+    "maria.example@mail.example",
+    "maria.example@mail.example" * 30,
+    "\0",
+    "\ud800",
+    -1,
+    10**400,
+    1e308,
+    float("nan"),
+    float("inf"),
+    True,
+    [],
+    {},
+    ["x"],
+    [None],
+    {"a": "b"},
+    "2026-13-45T99:99:99",
+    "9999-12-31T23:59:59-14:00",
+]
+
+
+@pytest.mark.parametrize(
+    ("folder", "parser_id"),
+    [
+        ("harvard_freeinference", "freeinference_trace_v1"),
+        ("uw_syfi_tracelab", "syfi_rounds_v1"),
+        ("agenttrace", "agenttrace_v1"),
+        ("exgentic_synthetic", "exgentic_chat_v2"),
+    ],
+)
+def test_whatever_a_field_holds_is_a_record_or_a_rejection(folder: str, parser_id: str) -> None:
+    """Never an error, because its text would quote the source on the console and in logs."""
+    import copy
+    import random
+
+    if parser_id not in PARSERS:
+        [parser_id] = [p for p in PARSERS if p.startswith(folder.split("_")[0])]
+    lines = (FIXTURES / folder / "sample.jsonl").read_text().splitlines()[:4]
+    choose = random.Random(5)
+
+    def places(value: object, path: tuple[object, ...] = ()) -> list[tuple[object, ...]]:
+        items = value.items() if isinstance(value, dict) else ()
+        if isinstance(value, list):
+            items = list(enumerate(value))[:2]  # type: ignore[assignment]
+        found = []
+        for key, inner in items:
+            found += [(*path, key), *places(inner, (*path, key))]
+        return found
+
+    for text in lines:
+        row = json.loads(text)
+        for place in choose.sample(all_ := places(row), min(40, len(all_))):
+            for value in choose.sample(HOSTILE, 5):
+                changed = copy.deepcopy(row)
+                inner = changed
+                for key in place[:-1]:
+                    inner = inner[key]  # type: ignore[index]
+                inner[place[-1]] = value  # type: ignore[index]
+                for item in PARSERS[parser_id]().parse([(1, json.dumps(changed))]):
+                    if isinstance(item, Parsed):
+                        numbers = {**item.record.features, **item.record.post_hoc}
+                        json.dumps(numbers, allow_nan=False)
+                    else:
+                        assert "maria" not in repr(item)

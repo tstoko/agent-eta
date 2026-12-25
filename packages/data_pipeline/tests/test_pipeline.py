@@ -27,9 +27,10 @@ from eta_data_pipeline.importer import (
     fixture_input,
     run_import,
 )
+from eta_data_pipeline.predictor_runs import run_predictor_evaluation, write_predictor_report
 from eta_data_pipeline.snapshots import create_snapshot
 from eta_data_pipeline.validate import quarantine_reasons
-from eta_data_sources import RightsError, RightsStatus, load_catalogue
+from eta_data_sources import Catalogue, RightsError, RightsStatus, load_catalogue
 from eta_data_sources.parsers import PARSERS, Parsed, open_lines
 from eta_evaluation import time_group_split
 from eta_schemas import (
@@ -376,7 +377,7 @@ def test_snapshot_excludes_workspace_namespace_and_inferred(
     )
     session.commit()
     snap = create_snapshot(session, CAT, name="x", target_type="tool_call")
-    assert snap.card["excluded_by_reason"]["not_public_namespace"] == 1
+    assert snap.card["excluded_by_reason"]["workspace_without_permission"] == 1
     assert snap.card["excluded_by_reason"]["completion_inferred"] == 1
     assert snap.card["excluded_by_reason"]["outcome_failure"] == 23
     assert snap.record_count == 30
@@ -409,3 +410,81 @@ def test_evaluation_is_reproducible_and_leak_free(session: Session, fixtures_roo
         assert 0.0 <= g["coverage_p10_p90"] <= 1.0
     fresh = __import__("eta_evaluation").evaluate(rows, 0.7, 10)
     assert fresh == run.results
+
+
+# --- M2: censored history and predictor evaluation ----------------------------------------------
+
+
+def _import_fixtures(session: Session, fixtures_root: Path) -> Catalogue:
+    catalogue = load_catalogue()
+    for source in ("harvard_freeinference", "uw_syfi_tracelab", "agenttrace"):
+        run_import(session, catalogue, source, fixture_input(fixtures_root / source))
+    return catalogue
+
+
+def test_unsuccessful_snapshot_is_separate_and_labelled(
+    session: Session, fixtures_root: Path
+) -> None:
+    catalogue = _import_fixtures(session, fixtures_root)
+    plain = create_snapshot(session, catalogue, name="p", target_type="tool_call")
+    broad = create_snapshot(
+        session, catalogue, name="c", target_type="tool_call", include_unsuccessful=True
+    )
+    assert plain.snapshot_id != broad.snapshot_id
+    assert "unsuccessful" not in plain.definition  # M1.5 snapshot ids stay reproducible
+    assert all(r.completed for r in load_rows(session, plain.snapshot_id))
+    rows = load_rows(session, broad.snapshot_id)
+    failed = [r for r in rows if not r.completed]
+    assert failed and len(rows) - len(failed) == plain.record_count
+    assert sum(broad.card["unsuccessful_by_outcome"].values()) == len(failed)
+    assert {r.target_type for r in rows} == {"tool_call"}
+    assert all(r.task_category for r in rows)  # tool calls are categorised by tool
+
+
+def test_unsuccessful_snapshot_respects_the_rights_gate(
+    session: Session, fixtures_root: Path
+) -> None:
+    catalogue = _import_fixtures(session, fixtures_root)
+    blocked = catalogue.model_copy(
+        update={
+            "sources": [
+                s.model_copy(
+                    update={"rights_status": RightsStatus.REVIEW_REQUIRED, "approved_uses": []}
+                )
+                for s in catalogue.sources
+            ]
+        }
+    )
+    snap = create_snapshot(
+        session, blocked, name="x", target_type="tool_call", include_unsuccessful=True
+    )
+    assert snap.record_count == 0
+
+
+def test_predictor_evaluation_end_to_end(
+    session: Session, fixtures_root: Path, tmp_path: Path
+) -> None:
+    catalogue = _import_fixtures(session, fixtures_root)
+    snap = create_snapshot(
+        session, catalogue, name="m", target_type="model_call", include_unsuccessful=True
+    )
+    run = run_predictor_evaluation(session, snap.snapshot_id, min_n=10, bootstrap=50)
+    again = run_predictor_evaluation(session, snap.snapshot_id, min_n=10, bootstrap=50)
+    assert run.run_id == again.run_id
+    entry = run.results["by_source"]["uw_syfi_tracelab"]
+    assert entry["checkpoints"]["start"]["methods"]["predictor"]["n"] > 0
+    text = write_predictor_report(run, snap, tmp_path).read_text()
+    assert "never pooled" in text and "uw_syfi_tracelab" in text
+    assert "No accuracy target" in text
+
+
+def test_sessions_without_verified_outcome_are_refused(
+    session: Session, fixtures_root: Path
+) -> None:
+    catalogue = _import_fixtures(session, fixtures_root)
+    snap = create_snapshot(
+        session, catalogue, name="s", target_type="agent_session", include_unsuccessful=True
+    )
+    run = run_predictor_evaluation(session, snap.snapshot_id, min_n=5, bootstrap=50)
+    check = run.results["by_source"]["harvard_freeinference"]["abstention_check"]
+    assert check["abstention_rate"] == 1.0

@@ -8,16 +8,16 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 EVALUATOR_VERSION: Final = "baseline-eval-1.0.0"
 QUANTILES: Final = (0.1, 0.2, 0.5, 0.8, 0.9)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class EvalRow:
     record_id: str
     source_id: str
@@ -27,6 +27,21 @@ class EvalRow:
     model_id: str | None
     harness: str | None
     input_tokens: float | None
+    #: ``completed`` | ``stopped`` (failed, cancelled, timed out) | ``open`` (unverified end).
+    #: Only completed rows are durations or scored.
+    outcome: Literal["completed", "stopped", "open"] = "completed"
+    target_type: str = "unknown"
+    provider: str | None = None
+    task_category: str | None = None
+    #: Known at start only.
+    numeric: Mapping[str, float] = field(default_factory=dict)
+    categorical: Mapping[str, str] = field(default_factory=dict)
+    #: Pseudonymous person or account, where the source has one.
+    actor_key: str | None = None
+
+    @property
+    def completed(self) -> bool:
+        return self.outcome == "completed"
 
 
 Quantiles = dict[float, float]
@@ -199,6 +214,50 @@ def score(test: Sequence[EvalRow], preds: Sequence[Prediction]) -> dict[str, Any
         }
     )
     return out
+
+
+def forecast_metrics(
+    pairs: Iterable[tuple[float, Mapping[float, float | None]]],
+) -> dict[str, Any] | None:
+    """Score ``(actual, quantile -> prediction)`` pairs. A null quantile is not scored; pairs
+    without a median are abstentions and do not count. ``None`` when nothing can be scored."""
+    scored = [(actual, q) for actual, q in pairs if q.get(0.5) is not None]
+    if not scored:
+        return None
+    errors = [float(q[0.5] or 0.0) - actual for actual, q in scored]
+    wanted = sorted({k for _, q in scored for k in q})
+    per_quantile = {}
+    for k in wanted:
+        known = [(a, v) for a, q in scored if (v := q.get(k)) is not None]
+        if known:
+            per_quantile[f"p{100 * k:g}"] = {
+                "n": len(known),
+                "coverage": _mean(float(a <= v) for a, v in known),
+                "pinball": _mean(pinball(a, v, k) for a, v in known),
+            }
+    intervals = {}
+    for lo, hi in ((0.1, 0.9), (0.2, 0.8)):
+        both = [
+            (a, x, y)
+            for a, q in scored
+            if (x := q.get(lo)) is not None and (y := q.get(hi)) is not None
+        ]
+        if both:
+            intervals[f"p{100 * lo:g}_p{100 * hi:g}"] = {
+                "n": len(both),
+                "coverage": _mean(float(x <= a <= y) for a, x, y in both),
+                "mean_width_seconds": _mean(y - x for _, x, y in both),
+            }
+    absolute = sorted(abs(e) for e in errors)
+    return {
+        "n": len(scored),
+        "mae_seconds": _mean(absolute),
+        "median_ae_seconds": quantile(absolute, 0.5),
+        "mean_bias_seconds": _mean(errors),
+        "median_bias_seconds": quantile(sorted(errors), 0.5),
+        "quantiles": per_quantile,
+        "intervals": intervals,
+    }
 
 
 def _mean(values: Iterable[float]) -> float:

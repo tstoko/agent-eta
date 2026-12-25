@@ -1,0 +1,176 @@
+{
+ "config": {
+  "bootstrap": 1000,
+  "max_test_rows": 5000,
+  "min_n": 30,
+  "predictor_config": {
+   "categorical_weight": 0.5,
+   "category_weight": 2.0,
+   "max_cohort_size": 2000,
+   "max_numeric_distance": 3.0,
+   "min_effective_sample_size": 5.0,
+   "min_model_observations": 5,
+   "min_numeric_scale": 0.25,
+   "model_weight": 1.0,
+   "nearest_models": 3,
+   "numeric_weight": 1.0,
+   "pool_strata": false,
+   "provider_weight": 0.5,
+   "recency_half_life_days": 30.0,
+   "relative_floor": 0.05,
+   "shrinkage_strength": 10.0,
+   "small_sample_floor": 0.25,
+   "temperature": 1.0
+  },
+  "predictor_version": "0.1.0",
+  "snapshot_id": "9f05e6bf23e5c103dab30d602ef041167dfff491b69ba45c8485882e61839c59",
+  "train_fraction": 0.7
+ },
+ "results": {
+  "bootstrap": 1000,
+  "by_source": {
+   "agenttrace": {
+    "abstention_check": {
+     "abstention_rate": 1.0,
+     "n_contexts": 60,
+     "n_history": 140,
+     "reasons": {
+      "no_completed_history": 60
+     }
+    },
+    "n_completed": 0,
+    "n_groups": 200,
+    "n_rows": 200,
+    "n_test": 0,
+    "skipped": "no verified completion to score against"
+   },
+   "harvard_freeinference": {
+    "abstention_check": {
+     "abstention_rate": 1.0,
+     "n_contexts": 5,
+     "n_history": 14,
+     "reasons": {
+      "no_completed_history": 5
+     }
+    },
+    "n_completed": 0,
+    "n_groups": 17,
+    "n_rows": 19,
+    "n_test": 0,
+    "skipped": "no verified completion to score against"
+   },
+   "uw_syfi_tracelab": {
+    "abstention_check": {
+     "abstention_rate": 1.0,
+     "n_contexts": 500,
+     "n_history": 2976,
+     "reasons": {
+      "no_completed_history": 500
+     }
+    },
+    "n_completed": 0,
+    "n_groups": 4252,
+    "n_rows": 4252,
+    "n_test": 0,
+    "skipped": "no verified completion to score against"
+   }
+  },
+  "compared_quantiles": [
+   0.5,
+   0.8,
+   0.9
+  ],
+  "evaluator_version": "predictor-eval-1.0.0",
+  "leave_one_source_out": {},
+  "max_test_rows": 5000,
+  "method": "similarity_survival_v1",
+  "min_n": 30,
+  "predictor_config": {
+   "categorical_weight": 0.5,
+   "category_weight": 2.0,
+   "max_cohort_size": 2000,
+   "max_numeric_distance": 3.0,
+   "min_effective_sample_size": 5.0,
+   "min_model_observations": 5,
+   "min_numeric_scale": 0.25,
+   "model_weight": 1.0,
+   "nearest_models": 3,
+   "numeric_weight": 1.0,
+   "pool_strata": false,
+   "provider_weight": 0.5,
+   "recency_half_life_days": 30.0,
+   "relative_floor": 0.05,
+   "shrinkage_strength": 10.0,
+   "small_sample_floor": 0.25,
+   "temperature": 1.0
+  },
+  "predictor_version": "0.1.0",
+  "train_fraction": 0.7
+ },
+ "run_id": "336aa9dce78661674f1b5f3e14c842cd02bc94506de9174319f66c6be78fc3eb",
+ "snapshot": {
+  "card": {
+   "excluded_by_reason": {},
+   "records": 4471,
+   "records_by_source": {
+    "agenttrace": 200,
+    "harvard_freeinference": 19,
+    "uw_syfi_tracelab": 4252
+   },
+   "sources": {
+    "agenttrace": {
+     "attribution": "AgentTrace, Oleksii Paharskyi and Heorhii Haina, Apache-2.0, https://huggingface.co/datasets/pagarsky/agent-trace. Modified: metadata-only projection, content removed.",
+     "known_limitations": [
+      "Small local workload: Qwen3 0.6B/1.7B on llama.cpp; do not generalise without stratification.",
+      "Span start_ns/end_ns are a monotonic clock: durations only, no absolute span times.",
+      "timestamp_utc meaning (run start vs end) is undocumented; used only as a split anchor.",
+      "No task-success field; run outcome is unknown. LLM step durations are null upstream."
+     ],
+     "licence": "Apache-2.0",
+     "rights_status": "metadata_only"
+    },
+    "harvard_freeinference": {
+     "attribution": "FreeInference Agentic Trace, Harvard MaDSys (Nixon, Tian, Zheng, Gunawi, Yang), CC BY 4.0, https://huggingface.co/datasets/harvardMadsys/freeinference_agentic_trace. Modified: metadata-only projection, identifiers re-hashed.",
+     "known_limitations": [
+      "Timing is measured at the inference gateway, not inside the agent harness.",
+      "Session start/end is first request start to last request end; includes tool and human-wait gaps; no session success flag.",
+      "Tool latency_ms is the gap until the next LLM request, not isolated tool execution time.",
+      "Providers are anonymised letters; model names are requested-model strings.",
+      "Nested subagents are trace nesting, not finish-to-start scheduling dependencies.",
+      "Sessions crossing a week boundary are split upstream."
+     ],
+     "licence": "CC-BY-4.0",
+     "rights_status": "metadata_only"
+    },
+    "uw_syfi_tracelab": {
+     "attribution": "SyFI TraceLab public coding trace, SyFI Lab, University of Washington, CC BY 4.0, https://github.com/uw-syfi/TraceLab (release v0.0.1). Modified: metadata-only projection, identifiers re-hashed.",
+     "known_limitations": [
+      "Timestamps come from local Claude Code / Codex session logs (client clock), not provider servers.",
+      "LLM round duration is a proxy: latest input event before first output event to last output event.",
+      "No explicit round finish flag; completion is 'observed' from output events.",
+      "Coding-agent workload from 43 pseudonymous developers; not representative of consumer chat.",
+      "Website aggregate counts differ from this pinned release; only measured counts are reported."
+     ],
+     "licence": "CC-BY-4.0",
+     "rights_status": "metadata_only"
+    }
+   },
+   "unsuccessful_by_outcome": {
+    "unknown": 4471
+   }
+  },
+  "definition": {
+   "catalogue_digest": "7ea204c13bdcfd1149d7565129a69a4c81f7542975f8dbad917537dd00188e75",
+   "catalogue_version": 1,
+   "label": "successful duration (outcome=success, completion in confirmed|observed)",
+   "namespace": "public",
+   "required_use": "derived_model_training",
+   "sources_requested": "all",
+   "target_type": "agent_session",
+   "time_semantics": "all",
+   "unsuccessful": "outcome != success with measured time (never a label)"
+  },
+  "name": "m2 agent_session with unsuccessful rows",
+  "snapshot_id": "9f05e6bf23e5c103dab30d602ef041167dfff491b69ba45c8485882e61839c59"
+ }
+}

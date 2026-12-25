@@ -77,7 +77,7 @@ class FreeInferenceParser:
         if start is None:
             yield Rejection(line_no, "missing_timestamp", h(skey))
             return
-        n_tools = sum(len(r.get("tool_calls") or []) for r in requests if isinstance(r, dict))
+        n_tools = sum(len(as_list(r.get("tool_calls"))) for r in requests if isinstance(r, dict))
         yield Parsed(
             line_no,
             HistoryRecord(
@@ -159,7 +159,7 @@ class FreeInferenceParser:
                     "input_tokens": num(ptok.get("prompt")),
                     "cached_input_tokens": num(ptok.get("cached")),
                     "n_messages": num(r.get("n_messages")),
-                    "n_tool_definitions": len(r.get("tool_definition_names") or []),
+                    "n_tool_definitions": len(as_list(r.get("tool_definition_names"))),
                     "step": step,
                     "turn_index": num(r.get("turn_index")),
                     "step_trigger": short(r.get("step_trigger")),
@@ -208,7 +208,7 @@ class FreeInferenceParser:
                     features={
                         "tool_name": short(t.get("name")),
                         "tool_category": short(t.get("category")),
-                        "n_programs": len(t.get("programs") or []),
+                        "n_programs": len(as_list(t.get("programs"))),
                     },
                     post_hoc={"result_tokens": num(t.get("result_tokens"))},
                     missing={

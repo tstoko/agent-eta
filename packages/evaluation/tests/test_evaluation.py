@@ -9,6 +9,7 @@ from eta_evaluation import (
     Baseline,
     EvalRow,
     evaluate,
+    forecast_metrics,
     pinball,
     quantile,
     quantiles,
@@ -102,3 +103,26 @@ def test_token_bucket() -> None:
 
 def test_evaluate_is_deterministic() -> None:
     assert evaluate(rows(60, 4), 0.7, 10) == evaluate(rows(60, 4), 0.7, 10)
+
+
+# --- forecast metrics ----------------------------------------------------------------------------
+
+
+def test_forecast_metrics_by_hand() -> None:
+    m = forecast_metrics(
+        [
+            (10.0, {0.1: 5.0, 0.5: 8.0, 0.8: 12.0, 0.9: 14.0}),
+            (20.0, {0.1: 6.0, 0.5: 24.0, 0.8: 30.0, 0.9: None}),
+        ]
+    )
+    assert m is not None
+    assert (m["n"], m["mae_seconds"], m["median_ae_seconds"]) == (2, 3.0, 3.0)
+    assert (m["mean_bias_seconds"], m["median_bias_seconds"]) == (1.0, 1.0)
+    assert m["quantiles"]["p50"] == {"n": 2, "coverage": 0.5, "pinball": 1.5}
+    assert m["quantiles"]["p90"]["n"] == 1  # a null quantile is not scored
+    assert m["intervals"]["p10_p90"] == {"n": 1, "coverage": 1.0, "mean_width_seconds": 9.0}
+
+
+def test_forecast_metrics_of_nothing_is_null() -> None:
+    assert forecast_metrics([]) is None
+    assert forecast_metrics([(1.0, {0.5: None})]) is None

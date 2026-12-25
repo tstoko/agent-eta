@@ -6,15 +6,30 @@ import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from eta_api.models import DatasetRecord, EvaluationRun, TrainingSnapshot, TrainingSnapshotRecord
 from eta_evaluation import EVALUATOR_VERSION, EvalRow, evaluate
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from eta_data_pipeline.rights import require_snapshot
+
+_OUTCOMES: dict[str, Literal["completed", "stopped", "open"]] = {
+    "success": "completed",
+    "failure": "stopped",
+    "cancelled": "stopped",
+    "timeout": "stopped",
+}
+#: Start-time features offered to the predictor, fixed before any evaluation was run.
+NUMERIC_FEATURES = ("input_tokens", "newly_append_tokens", "input_chars", "n_messages")
+CATEGORICAL_FEATURES = ("first_input_event_type", "step_trigger")
+
 
 def load_rows(session: Session, snapshot_id: str) -> list[EvalRow]:
+    """The records of a snapshot. The only way in which any of them reaches an evaluation, so this
+    is where it is checked that all of them may still be used."""
+    require_snapshot(session, snapshot_id)
     stmt = (
         select(
             DatasetRecord.record_id,
@@ -25,35 +40,72 @@ def load_rows(session: Session, snapshot_id: str) -> list[EvalRow]:
             DatasetRecord.model_id,
             DatasetRecord.harness,
             DatasetRecord.features,
+            DatasetRecord.target_type,
+            DatasetRecord.provider,
+            DatasetRecord.task_category,
+            DatasetRecord.outcome,
+            DatasetRecord.actor_key,
         )
         .join(TrainingSnapshotRecord, TrainingSnapshotRecord.record_id == DatasetRecord.record_id)
         .where(TrainingSnapshotRecord.snapshot_id == snapshot_id)
     )
     rows = []
-    for rid, src, group, ref, dur, model, harness, feats in session.execute(stmt):
-        tokens = (feats or {}).get("input_tokens")
+    shared: dict[Any, Any] = {}  # one object per distinct value: most columns repeat endlessly
+    for (
+        rid,
+        src,
+        group,
+        ref,
+        dur,
+        model,
+        harness,
+        features,
+        target,
+        provider,
+        category,
+        outcome,
+        actor,
+    ) in session.execute(stmt):
+        feats = features or {}
+        tokens = feats.get("input_tokens")
+        if target == "tool_call" and category is None:
+            category = feats.get("tool_name")  # same rule as live tool-call forecasts
+        categorical = {k: str(feats[k]) for k in CATEGORICAL_FEATURES if feats.get(k) is not None}
+        if harness is not None:
+            categorical["harness"] = harness
         rows.append(
             EvalRow(
                 record_id=rid,
                 source_id=src,
-                group_key=group,
+                group_key=shared.setdefault(group, group),
                 reference_time=ref,
                 duration_seconds=float(dur),
                 model_id=model,
                 harness=harness,
                 input_tokens=float(tokens) if isinstance(tokens, int | float) else None,
+                outcome=_OUTCOMES.get(outcome, "open"),
+                target_type=target,
+                provider=provider,
+                task_category=category,
+                numeric={
+                    k: float(v)
+                    for k in NUMERIC_FEATURES
+                    if isinstance(v := feats.get(k), int | float) and v >= 0
+                },
+                categorical=shared.setdefault(tuple(categorical.items()), categorical),
+                actor_key=shared.setdefault(actor, actor),
             )
         )
     rows.sort(key=lambda r: (r.reference_time, r.record_id))
+    # The calculation that follows can take minutes; a withdrawal must not wait for it.
+    session.rollback()
     return rows
 
 
 def run_evaluation(
     session: Session, snapshot_id: str, *, train_fraction: float = 0.7, min_n: int = 30
 ) -> EvaluationRun:
-    snap = session.get(TrainingSnapshot, snapshot_id)
-    if snap is None:
-        raise KeyError(f"unknown snapshot {snapshot_id}")
+    require_snapshot(session, snapshot_id)
     config = {"train_fraction": train_fraction, "min_n": min_n, "snapshot_id": snapshot_id}
     run_id = hashlib.sha256(
         json.dumps({**config, "evaluator": EVALUATOR_VERSION}, sort_keys=True).encode()
@@ -61,7 +113,8 @@ def run_evaluation(
     existing = session.get(EvaluationRun, run_id)
     if existing is not None:
         return existing
-    results = evaluate(load_rows(session, snapshot_id), train_fraction, min_n)
+    rows = [r for r in load_rows(session, snapshot_id) if r.completed]
+    results = evaluate(rows, train_fraction, min_n)
     run = EvaluationRun(
         run_id=run_id,
         snapshot_id=snapshot_id,
@@ -70,6 +123,7 @@ def run_evaluation(
         results=results,
         created_at=datetime.now(UTC),
     )
+    require_snapshot(session, snapshot_id)  # the calculation can take long
     session.add(run)
     session.commit()
     return run
