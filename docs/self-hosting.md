@@ -2,11 +2,10 @@
 
 One server, PostgreSQL, the dashboard at `/dashboard/`, and HTTPS through a reverse proxy.
 
-> **What has and has not been run.** The Docker image, the Compose file and the Caddy configuration **have not been
-> run**: the development machine has no Docker. The `compose` job in CI builds them and runs
-> [`infra/smoke-test.sh`](../infra/smoke-test.sh) directly and through the proxy, plus the backup and restore
-> commands. That job has not run yet either, because this work has not been pushed. What was run by hand, against a
-> local PostgreSQL 16.2 and the server without Docker: the smoke test, `pg_dump`, `pg_restore` and a migration
+> **What has and has not been run.** The Docker image, the Compose file and the Caddy configuration have **only run in
+> CI**: the development machine has no Docker, and nobody has used them for real yet. The `compose` job builds them and
+> runs [`infra/smoke-test.sh`](../infra/smoke-test.sh) directly and through the proxy, plus the backup and restore
+> commands, and passes. What was run by hand, against a local PostgreSQL 16.2 and the server without Docker: the smoke test, `pg_dump`, `pg_restore` and a migration
 > rollback. The Dockerfile's build commands were also run without Docker, in an empty folder with only the files it
 > copies.
 

@@ -40,3 +40,18 @@ def test_broken_files_and_headings_are_reported(tmp_path: Path) -> None:
         "page.md: other.md#nothing: no such heading",
         "page.md: #nowhere: no such heading",
     ]
+
+
+def test_links_and_pictures_written_as_html_are_checked(tmp_path: Path) -> None:
+    (tmp_path / "here.png").touch()
+    page = tmp_path / "page.md"
+    page.write_text(
+        '<a href="#title"><picture><source srcset="here.png"><img src="here.png"></picture></a>\n'
+        '<a href="https://example.invalid/x">web</a> `<img src="code.png">`\n# Title\n'
+        '<source media="(x)" srcset="dark.png"><img alt="a" src="light.png"><a href="#none">x</a>\n'
+    )
+    assert checker.problems(tmp_path, [page]) == [
+        "page.md: dark.png: no such file",
+        "page.md: light.png: no such file",
+        "page.md: #none: no such heading",
+    ]

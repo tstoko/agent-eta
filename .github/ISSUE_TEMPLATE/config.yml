@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/tstoko/agent-eta/blob/main/SECURITY.md
+    about: Please do not report it in a public issue.

@@ -5,8 +5,8 @@
 Use GitHub's private vulnerability reporting: open the repository's **Security** tab and choose **Report a
 vulnerability**. Please do not open a public issue or pull request for a security problem.
 
-GitHub offers this for public repositories once their owner turns it on. If the button is not there (the repository is
-private today), tell the owner directly and privately, and share the details only there.
+GitHub offers this for public repositories once their owner turns it on. If the button is not there, open an
+issue that says only that you want to report a security problem privately, without any details of it.
 
 Please include what you did, what happened, what you expected, the version or commit, and whether data of another
 workspace or user was reachable. Do not test against a server or data that is not yours.
