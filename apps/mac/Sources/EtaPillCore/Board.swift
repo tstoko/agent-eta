@@ -102,6 +102,8 @@ public func board(
 }
 
 private let quietAfter: TimeInterval = 30 * 60
+/// A question stays open for as long as somebody may come back to it.
+private let forgottenAfter: TimeInterval = 8 * 3600
 private let timed = 1
 
 private func rank(_ row: Row) -> Int {
@@ -131,10 +133,7 @@ private func row(
 
     var state: RowState = open.contains { $0.status == "running" } ? .running : .waiting
     var known: (detail: Detail, finish: Date?)
-    if let heard, now.timeIntervalSince(heard) >= quietAfter {
-        state = .quiet
-        known = (.silent(since: heard), nil)
-    } else if !asking.isEmpty {
+    if !asking.isEmpty {
         state = .needsYou
         known = (.asked(since: asking.compactMap(\.idleSince).min()), nil)
     } else if isWorkflow {
@@ -145,6 +144,15 @@ private func row(
         known = ending(
             forecast?.predictedFinishAt, forecast?.reason, forecast?.reasonDetail,
             since: activeStart(task, now), now)
+    }
+    if let heard {
+        let silence = now.timeIntervalSince(heard)
+        // Some sources report only the start and the end. While such work has a time, silence is normal.
+        let isExpected = known.finish != nil && open.contains(where: reportedOnlyItsStart)
+        if silence >= (state == .needsYou ? forgottenAfter : quietAfter), !isExpected {
+            state = .quiet
+            known = (.silent(since: heard), nil)
+        }
     }
     let title = open.lazy.compactMap(\.workflowName).first ?? task.taskKey ?? task.taskID
     return Row(
@@ -168,6 +176,11 @@ private func lastToFinish(_ open: [TaskItem], _ forecasts: [String: TaskForecast
 /// Blocked, and not by another task.
 private func isAsking(_ task: TaskItem) -> Bool {
     task.status == "blocked" && task.waitingFor.isEmpty
+}
+
+private func reportedOnlyItsStart(_ task: TaskItem) -> Bool {
+    guard task.status == "running", let started = task.firstStartedAt else { return false }
+    return task.lastEventAt == started
 }
 
 /// When it would have started if it had been active all the time.

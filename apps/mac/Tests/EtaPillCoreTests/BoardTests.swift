@@ -138,6 +138,25 @@ import Testing
         #expect(made([item("a", status: status)]).rows[0].state == .waiting)
     }
 
+    @Test func aQuestionKeepsAskingForHours() {
+        let asked = made([item("a", status: "blocked", startedAgo: 7200, lastEventAgo: 5400)])
+        #expect(asked.rows[0].state == .needsYou)
+        #expect(asked.needsYou && asked.count == 1)
+        // By then the session is more likely gone than waiting.
+        let forgotten = made([item("a", status: "blocked", startedAgo: 40_000, lastEventAgo: 8 * 3600)])
+        #expect(forgotten.rows[0].state == .quiet)
+        #expect(!forgotten.needsYou)
+    }
+
+    @Test func workThatReportsOnlyItsStartIsNotSilentWhileItHasATime() {
+        let long = item("a", startedAgo: 2400, lastEventAgo: 2400)
+        #expect(made([long], ["a": forecast(100, 200, 300)]).rows[0].state == .running)
+        #expect(made([long], ["a": refusal("insufficient_history", "no_comparable_history")]).rows[0].state == .quiet)
+        // It gave signs before, so their absence says something.
+        let stopped = item("a", startedAgo: 3000, lastEventAgo: 2400)
+        #expect(made([stopped], ["a": forecast(100, 200, 300)]).rows[0].state == .quiet)
+    }
+
     @Test func quietBeginsAfterThirtyMinutes() {
         #expect(made([item("a", lastEventAgo: 1799)]).rows[0].state == .running)
         #expect(made([item("a", lastEventAgo: 1800)]).rows[0].state == .quiet)
