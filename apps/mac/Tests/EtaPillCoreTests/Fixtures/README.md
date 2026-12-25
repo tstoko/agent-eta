@@ -6,4 +6,5 @@ edited. To record them again, start a server with an empty scratch database and 
 
 ```bash
 python record.py --url http://127.0.0.1:PORT
+npx prettier --write *.json
 ```

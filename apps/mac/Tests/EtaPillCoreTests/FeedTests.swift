@@ -226,6 +226,21 @@ func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(second
         server.stop()
     }
 
+    /// Claude Code: one run per session, one task per request, and a queued request starts at once.
+    @Test(arguments: [("completed", Ended.Outcome.completed), ("failed", .failed)])
+    func aRequestHasEndedEvenIfTheNextOneFollowsAtOnce(status: String, outcome: Ended.Outcome) async {
+        server.set("s.1", .init(run: "s", workflow: "web"), tell: false)
+        server.set("a", nil, tell: false)
+        let heard = await Heard(server)
+        await heard.until("a board") { $0.board?.count == 1 }
+        server.set("s.2", .init(run: "s", workflow: "web"), tell: false)
+        server.change("s.1") { $0.status = status }
+        await eventually("the end") { !heard.ended.isEmpty }
+        #expect(heard.ended == [Ended(title: "web", outcome: outcome)])
+        #expect(heard.last?.board?.count == 1)
+        server.stop()
+    }
+
     @Test func whatEndedBetweenTwoAnswersIsNotShown() async {
         server.set("b", .init(run: "two", inForecasts: false), tell: false)
         let heard = await Heard(server)

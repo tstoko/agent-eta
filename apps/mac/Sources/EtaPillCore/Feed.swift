@@ -68,8 +68,8 @@ public struct Timing: Sendable {
 public actor Feed {
     private struct OpenRun {
         var title: String
-        /// By id, with what each step is called.
-        var tasks: [String: String]
+        /// By id, with the name of the step if it is one.
+        var tasks: [String: String?]
     }
 
     private let server: URL
@@ -239,13 +239,13 @@ public actor Feed {
         let titles = Dictionary(uniqueKeysWithValues: board.rows.map { ($0.id, $0.title) })
         open = [:]
         for task in tasks {
-            let name = task.taskKey ?? task.taskID
-            open[task.runID, default: OpenRun(title: titles[task.runID] ?? name, tasks: [:])]
-                .tasks[task.taskID] = name
+            open[task.runID, default: OpenRun(title: titles[task.runID] ?? task.taskID, tasks: [:])]
+                .tasks[task.taskID] = .some(task.taskKey)
         }
     }
 
-    /// Runs that were open and are not any more, and failed steps of those that go on.
+    /// Runs that were open and are not any more. Of those that go on: failed steps, and work that was
+    /// all there was, like a request in a session where the next one has begun.
     private func whatEnded(_ client: Client, now tasks: [TaskItem]) async throws -> [Ended] {
         let still = Set(tasks.map(\.taskID))
         let runs = Set(tasks.map(\.runID))
@@ -253,15 +253,16 @@ public actor Feed {
         for (run, before) in open.sorted(by: { $0.key < $1.key }) {
             var outcomes: [Ended.Outcome] = []
             var isOpen = runs.contains(run)
-            for (id, name) in before.tasks.sorted(by: { $0.key < $1.key }) where !still.contains(id) {
+            for (id, step) in before.tasks.sorted(by: { $0.key < $1.key }) where !still.contains(id) {
                 guard let task = try await client.task(id) else { continue }
                 guard let outcome = task.outcome else {
                     isOpen = true  // only beyond the end of the list
                     continue
                 }
                 outcomes.append(outcome)
-                if outcome == .failed, runs.contains(run) {
-                    ended.append(Ended(title: "\(before.title): \(name)", outcome: .failed))
+                if runs.contains(run), outcome == .failed || (step == nil && before.tasks.count == 1) {
+                    let title = step.map { "\(before.title): \($0)" } ?? before.title
+                    ended.append(Ended(title: title, outcome: outcome))
                 }
             }
             if !isOpen, let worst = outcomes.max(by: { $0.weight < $1.weight }) {
