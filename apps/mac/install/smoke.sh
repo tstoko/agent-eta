@@ -9,7 +9,7 @@ work=$(mktemp -d)
 server=
 cleanup() {
     [ -z "$server" ] || kill "$server" 2>/dev/null || true
-    rm -rf "$work"
+    rm -rf "${work:?}"
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
