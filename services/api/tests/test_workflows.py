@@ -405,6 +405,19 @@ def test_declared_steps_are_forecast_before_they_are_reported(flow: Flow) -> Non
     assert [x["kind"] for x in later["changes"]] == ["task_reported"]
 
 
+def test_a_declared_step_is_compared_with_its_own_workflow_first(flow: Flow) -> None:
+    events = []
+    for wf, seconds in (("wf", 1000.0), ("other", 100.0)):
+        for i in range(20):
+            where = dict(task_id=f"{wf}{i}", run_id=f"{wf}{i}", workflow_id=wf, **flow.kind("x"))
+            events.append(ev("task_started", at=60.0 * i, **where))
+            events.append(ev("task_completed", at=61.0 * i + seconds, **where))
+    flow.post(*events)
+    flow.put(graph(step("a", "x")))
+    flow.post(flow.run_started())
+    assert flow.forecast()["remaining_seconds"]["p50"] > 900
+
+
 def test_a_declared_step_the_run_went_past_is_not_waited_for(flow: Flow) -> None:
     flow.put(graph(step("a", "long"), step("b", "long"), step("c"), deps="a>b b>c"))
     flow.post(flow.run_started(), flow.task("task_started", "c"))

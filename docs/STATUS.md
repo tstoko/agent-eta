@@ -209,3 +209,11 @@ Decisions in ADR 0010. Extension package (`make extension-package`), [privacy po
 
 **Not verified:** the container image and Compose file have never been run, and the CI workflow has not run on GitHub since M2.
 **Waits for the owner:** the smoke test on the live sites, the blanks in the privacy policy, and everything that needs an account.
+
+## After M6 — Mac pill · done, in first use
+- `apps/mac`: a floating pill with the time left of everything the local server knows, and `eta-claude-hook`, which
+  reports Claude Code requests (metadata only). Decisions in [ADR 0011](adr/0011-mac-pill.md), guide in [mac.md](mac.md).
+- **Tried for real:** `claude -p` 2.1.316 and 2.1.358 with tools, a failing tool, a refused permission, two at once and
+  the server off; installed and updated on one Mac (macOS 26).
+- **Not verified:** several displays, being above full-screen apps, VoiceOver, macOS 14 and 15, a long interactive
+  session, and the accuracy of forecasts for Claude Code requests.

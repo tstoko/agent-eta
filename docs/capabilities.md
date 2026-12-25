@@ -136,6 +136,13 @@ Used for research and evaluation only, never for a user's forecasts.
 
 <!-- end of generated tables -->
 
+**Claude Code on a Mac** ([hooks](mac.md)), tried with 2.1.316 and 2.1.358
+
+- Sees when a request starts and ends, when it waits for you, whether it failed, and the model if Claude Code says it.
+- Does not see tokens, costs, or subagents and tools as tasks of their own. A cancelled request is only reported by
+  2.1.335 or newer.
+
+
 ## The Python SDK and plain HTTP
 
 These have no declaration, because they observe nothing by themselves: they record what your program reports. A task
