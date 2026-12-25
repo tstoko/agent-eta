@@ -1,8 +1,8 @@
 import Foundation
 
-/// The fields of a hook call that are used. Everything else Claude Code sends (prompts, replies,
-/// commands, tool results, error texts, the transcript's path) is not declared here, so that it
-/// is never held. https://code.claude.com/docs/en/hooks.md
+/// The fields of a hook call that are used. Of the prompt only its size is kept, never the text.
+/// Everything else Claude Code sends (replies, commands, tool results, error texts, the
+/// transcript's path) is not declared here, so that it is never held. https://code.claude.com/docs/en/hooks.md
 public struct HookInput: Decodable, Equatable, Sendable {
     public var sessionID: String
     public var event: String
@@ -15,6 +15,8 @@ public struct HookInput: Decodable, Equatable, Sendable {
     public var durationMS: Double?
     public var agentID: String?
     public var toModel: String?
+    /// How long the prompt is, in bytes of UTF-8.
+    public var promptBytes: Int?
 
     enum CodingKeys: String, CodingKey {
         case sessionID = "session_id"
@@ -28,6 +30,7 @@ public struct HookInput: Decodable, Equatable, Sendable {
         case durationMS = "duration_ms"
         case agentID = "agent_id"
         case toModel = "to_model"
+        case prompt
     }
 
     /// A field of another kind than expected is left out; it does not spoil the rest.
@@ -44,5 +47,6 @@ public struct HookInput: Decodable, Equatable, Sendable {
         durationMS = try? fields.decode(Double.self, forKey: .durationMS)
         agentID = try? fields.decode(String.self, forKey: .agentID)
         toModel = try? fields.decode(String.self, forKey: .toModel)
+        promptBytes = (try? fields.decode(String.self, forKey: .prompt))?.utf8.count
     }
 }

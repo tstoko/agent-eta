@@ -14,7 +14,8 @@ The first release. Nothing has been tagged, published or deployed. What was meas
 
 - Canonical event schema 1.0 and idempotent `POST /v1/events`; runs and tasks with a lifecycle that tolerates duplicate
   and out-of-order events; one workspace per API key.
-- Forecasts for a task with a P50, P80 and P90, conditional on the time already spent, or an explicit refusal.
+- Forecasts for a task with a P50, P80 and P90, conditional on the time already spent, or an explicit refusal. Earlier
+  tasks of the same workflow count more.
 - Workflow forecasts over declared or reported dependencies and limited resource pools.
 - A change feed, a live stream and a dashboard at `/dashboard/`.
 - PostgreSQL and SQLite.
@@ -22,7 +23,7 @@ The first release. Nothing has been tagged, published or deployed. What was meas
 **Mac pill**
 
 - A floating pill for macOS with the time left of running work, a helper for Claude Code's hooks that reports
-  metadata only, and an installer ([guide](docs/mac.md)).
+  metadata only, and an installer ([guide](docs/mac.md)). Of a prompt it reports the length, never the text.
 
 **Integrations**
 

@@ -42,6 +42,11 @@ def test_waiting_for_a_permission_is_not_active_time() -> None:
     assert task.anomalies == []
 
 
+def test_the_size_of_the_prompt_is_known_from_the_start() -> None:
+    assert _task(1).start_features == {"input_bytes": 21}
+    assert _task(2).start_features == {}
+
+
 def test_failed_and_cancelled_requests() -> None:
     failed, cancelled = _task(2), _task(3)
     assert (failed.status, failed.active_seconds) == (TaskStatus.FAILED, 30)

@@ -214,6 +214,7 @@ def _planned_task(run: Run, step: dict[str, Any]) -> Task:
         workspace_id=run.workspace_id,
         task_id="",
         run_id=run.run_id,
+        workflow_id=run.workflow_id,
         status="pending",
         attempt=1,
         start_features={n: step[n] for n in names if step[n] is not None},

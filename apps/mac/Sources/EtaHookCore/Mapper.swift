@@ -33,13 +33,16 @@ public func map(_ input: HookInput, state: SessionState?, at: Date, newID: () ->
     }
     var events: [WireEvent] = []
 
-    func emit(_ kind: WireEvent.Kind, task: String, occurred: Date? = nil, endReason: String? = nil) {
+    func emit(
+        _ kind: WireEvent.Kind, task: String, occurred: Date? = nil, endReason: String? = nil, inputBytes: Int? = nil
+    ) {
         events.append(
             WireEvent(
                 eventID: newID(), eventType: kind, runID: "cc.\(input.sessionID).\(session.segment)",
                 taskID: task, workflowID: session.project?.workflowID,
                 workflowName: kind == .runStarted ? session.project?.name : nil,
-                modelID: session.model, occurredAt: occurred ?? at, observedAt: at, endReason: endReason))
+                modelID: session.model, occurredAt: occurred ?? at, observedAt: at, endReason: endReason,
+                inputBytes: inputBytes))
         session.lastSent = at
     }
     /// The open request's end was not seen: say so, and do not call it finished.
@@ -76,7 +79,7 @@ public func map(_ input: HookInput, state: SessionState?, at: Date, newID: () ->
         if session.request == 1 {
             emit(.runStarted, task: task)
         }
-        emit(.taskStarted, task: task)
+        emit(.taskStarted, task: task, inputBytes: input.promptBytes)
     case "PermissionRequest":
         block()
     case "PreToolUse":

@@ -46,7 +46,7 @@ The pill and the server start by themselves whenever you log in.
 ## What to expect
 
 - The pill shows how many things are running. Point at it to see what finishes next.
-- **At first there are no times.** It needs about five finished requests of a similar kind before it
+- **At first there are no times.** It needs about six to ten finished requests before it
   can say anything; until then it shows how long the request has been running and "still learning".
 - A time is always a range, such as "3–6 min left". It is an estimate from your own earlier
   requests, not a promise.
@@ -62,11 +62,12 @@ For each request you send to Claude Code:
 - the name of the project folder, and a short code made from where it is, so that two folders with
   the same name stay apart;
 - the model's name, if Claude Code says it;
+- how long your message is, as one number, because long messages may mean longer work;
 - Claude Code's own random session number, to tell requests apart.
 
 **Never recorded:** what you write, what Claude answers, commands, file names, tool names, error
 messages, or the full path of a folder. The program that Claude Code calls does not even read most of
-these.
+these. It counts the length of your message and forgets the text at once.
 
 It is all kept in `~/Library/Application Support/Agent ETA/`, readable only by your account. The
 server answers only on this computer, and nothing is sent anywhere else.
@@ -115,6 +116,10 @@ The copies of your settings (`~/.claude/settings.json.backup-…`) are yours to 
 - If you have a hook of your own that tells Claude to go on after it has stopped, the request counts
   as finished at the first stop.
 - A project folder that you rename or move counts as a new project.
+- Earlier requests in the same project, and with messages of a similar length, count more. Whether that makes the
+  times better has not been measured.
+- Requests recorded before the length was are of little use next to newer ones. After that update the pill can say
+  "still learning" again for some of the next eight or so requests.
 
 ## If something is wrong
 

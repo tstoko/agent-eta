@@ -475,6 +475,33 @@ def test_a_runs_own_earlier_tasks_are_the_closest_history(
     assert "30 comparable completed tasks from 21 runs" in new["confidence_reason"]
 
 
+def test_earlier_tasks_of_the_same_workflow_count_more(
+    api: TestClient, workspace: MakeWs, db: Database
+) -> None:
+    h = workspace("wk_a")
+    post(
+        api,
+        h,
+        [
+            *history(20, lambda i: 60.0 + i, prefix="q", workflow_id="wf_quick"),
+            *history(20, lambda i: 600.0 + i, prefix="s", workflow_id="wf_slow"),
+            start(task_id="in_quick", workflow_id="wf_quick"),
+            start(task_id="in_slow", workflow_id="wf_slow"),
+            start(task_id="in_none", workflow_id=None),
+        ],
+    )
+    quick, slow, none = (get(api, h, t) for t in ("in_quick", "in_slow", "in_none"))
+    assert quick["remaining_seconds"]["p50"] < 100
+    assert slow["remaining_seconds"]["p50"] > 550
+    # The others still count: a workflow is a hint, not a wall.
+    assert slow["cohort"]["n_groups"] == 40
+    with db.sessionmaker() as s:
+        p = s.get(Prediction, slow["prediction_id"])
+        unknown = s.get(Prediction, none["prediction_id"])
+        assert p is not None and p.features["categorical"]["workflow"] == "wf_slow"
+        assert unknown is not None and "workflow" not in unknown.features["categorical"]
+
+
 def test_snapshots_are_immutable(api: TestClient, workspace: MakeWs, db: Database) -> None:
     h = workspace("wk_a")
     post(api, h, [start()])

@@ -25,6 +25,8 @@ public struct WireEvent: Encodable, Equatable, Sendable {
     public var observedAt: Date
     /// Set for a request whose end was not seen (see `reducer._unverified_end`).
     public var endReason: String?
+    /// The size of the prompt; only on the start of a request.
+    public var inputBytes: Int?
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version"
@@ -67,6 +69,8 @@ public struct WireEvent: Encodable, Equatable, Sendable {
         if let endReason {
             try fields.encode("unknown", forKey: .status)
             try fields.encode(["end_reason": endReason], forKey: .attributes)
+        } else if let inputBytes {
+            try fields.encode(["input_bytes": inputBytes], forKey: .attributes)
         }
     }
 }

@@ -18,6 +18,9 @@
   },
   {
     "agent_id" : "claude-code",
+    "attributes" : {
+      "input_bytes" : 21
+    },
     "event_id" : "evt-2",
     "event_type" : "task_started",
     "model_id" : "claude-a",

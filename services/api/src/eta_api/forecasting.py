@@ -115,6 +115,9 @@ def describe(task: Task) -> dict[str, Any]:
         categorical["source_name"] = task.source_name
     if (bucket := features.pop("complexity_bucket", None)) is not None:
         categorical["complexity_bucket"] = bucket
+    if task.workflow_id is not None:
+        # Work of one workflow (for a coding agent: one project) is alike, whichever run it was in.
+        categorical["workflow"] = task.workflow_id
     return {
         "stratum": task.source_type,
         "task_category": category,
@@ -159,6 +162,7 @@ _HISTORY_COLUMNS: Final = tuple(
     for name in (
         "task_id",
         "run_id",
+        "workflow_id",
         "task_type",
         "status",
         "attempt",

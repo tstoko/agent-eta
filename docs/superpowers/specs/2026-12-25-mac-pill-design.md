@@ -22,8 +22,9 @@ a small black shape that is always there and says, on hover, how long until runn
 ## Privacy
 
 Recorded from Claude Code: times, the project folder's name, the model, and Claude Code's own random session and
-request ids, which are needed to tell pieces of work apart. **Nothing else.** Prompts, replies, commands, file names, tool
-names, transcripts, full paths and error texts are neither stored nor sent, not even their lengths. The helper never opens
+request ids, which are needed to tell pieces of work apart. Since later that day also the length of the prompt in
+bytes, which the owner asked for as a hint of how big the work is. **Nothing else.** Prompts, replies, commands, file names, tool
+names, transcripts, full paths and error texts are neither stored nor sent, and of nothing but the prompt the length. The helper never opens
 `transcript_path`. Everything stays on this computer.
 
 ## Not part of this
@@ -58,7 +59,7 @@ The owner left the how to the designer.
 - `model` is on `SessionStart`, `PostModelSwitch` and, from 2.1.345, on most events. If it was never seen it is unknown.
 - macOS guards the Desktop folder, where this checkout is. What starts at login is therefore installed in
   `~/Library/Application Support/Agent ETA/`, not run from the checkout.
-- Forecasts need about five comparable finished requests (`docs/predictor.md`).
+- Forecasts need an effective sample size of five (`docs/predictor.md`): about six to ten finished requests.
 
 ## Parts
 

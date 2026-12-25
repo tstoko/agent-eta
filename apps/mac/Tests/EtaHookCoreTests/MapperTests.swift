@@ -68,6 +68,34 @@ import Testing
         ])
 }
 
+@Test func aRequestCarriesThePromptsSizeAndNothingOfItsText() {
+    var session = Session()
+    let events = session.send("UserPromptSubmit", at: 0, ["prompt": "zebra né"])
+    #expect(object(events[1])["attributes"] as? [String: Int] == ["input_bytes": 9])
+    #expect(object(events[0])["attributes"] == nil)
+    #expect(!encoded(events).contains("zebra"))
+    #expect(!String(describing: hook("UserPromptSubmit", ["prompt": "zebra né"])).contains("zebra"))
+}
+
+@Test func onlyTheStartOfARequestCarriesASize() {
+    var session = Session()
+    session.send("UserPromptSubmit", at: 0, ["prompt": "zebra"])
+    session.send("PermissionRequest", at: 5)
+    let later =
+        session.send("PostToolUse", at: 20, ["duration_ms": 1000, "prompt": "zebra"])
+        + session.send("Stop", at: 30, ["prompt": "zebra"])
+    #expect(types(later) == ["task_started", "task_completed"])
+    #expect(later.allSatisfy { object($0)["attributes"] == nil })
+}
+
+@Test(arguments: [nil, 7] as [Int?])
+func aPromptThatIsNotTextHasNoSize(prompt: Int?) {
+    var session = Session()
+    let events = session.send("UserPromptSubmit", at: 0, prompt.map { ["prompt": $0] } ?? [:])
+    #expect(types(events) == ["run_started", "task_started"])
+    #expect(object(events[1])["attributes"] == nil)
+}
+
 @Test(arguments: [
     ("PermissionRequest", "Bash"), ("PreToolUse", "AskUserQuestion"), ("PreToolUse", "ExitPlanMode"),
 ])

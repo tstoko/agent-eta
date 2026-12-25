@@ -13,7 +13,7 @@ import Testing
     }
     send("SessionStart", at: 0, ["source": "startup", "model": "claude-a"])
     // Waits for a permission from 10 to 32 s.
-    send("UserPromptSubmit", at: 0)
+    send("UserPromptSubmit", at: 0, ["prompt": "Please fix the typo.\n"])
     send("PermissionRequest", at: 10, ["tool_name": "Bash"])
     send("PostToolUse", at: 40, ["duration_ms": 8000])
     send("PostToolUse", at: 100)
