@@ -1,0 +1,113 @@
+{
+  "tasks": {
+    "items": [
+      {
+        "task_id": "nightly-import",
+        "run_id": "first-of-its-kind",
+        "workflow_id": null,
+        "parent_task_id": null,
+        "agent_id": null,
+        "status": "running",
+        "attempt": 1,
+        "queued_at": null,
+        "first_started_at": "2026-12-25T18:07:17.340522Z",
+        "started_at": "2026-12-25T18:07:17.340522Z",
+        "finished_at": null,
+        "last_event_at": "2026-12-25T18:07:17.340522Z",
+        "active_duration_seconds": null,
+        "waiting_seconds": 0.0,
+        "blocked_seconds": 0.0,
+        "source_type": "sdk_instrumented",
+        "source_name": "fixture",
+        "provider": null,
+        "model_id": null,
+        "task_type": "model_call",
+        "task_category": null,
+        "event_count": 1,
+        "task_key": null,
+        "resource_pool": null,
+        "active_seconds": 0.0,
+        "active_since": "2026-12-25T18:07:17.340522Z",
+        "idle_since": null,
+        "end_reason": null,
+        "upstream_task_ids": [],
+        "anomalies": [],
+        "workflow_name": null,
+        "waiting_for": [],
+        "forecast": null
+      }
+    ],
+    "limit": 100,
+    "offset": 0,
+    "total": 1,
+    "as_of": "2026-12-25T18:19:17.537756Z"
+  },
+  "forecasts": {
+    "as_of": "2026-12-25T18:19:17.547324Z",
+    "forecasts": {
+      "nightly-import": {
+        "forecast_id": "92a7ada2-3c4c-41f5-b3ec-65fc824c658d",
+        "basis": "task",
+        "as_of": "2026-12-25T18:19:17.547324Z",
+        "attempt": 1,
+        "status": "running",
+        "predicted_start_at": {
+          "p10": null,
+          "p20": null,
+          "p50": null,
+          "p80": null,
+          "p90": null
+        },
+        "predicted_finish_at": {
+          "p10": null,
+          "p20": null,
+          "p50": null,
+          "p80": null,
+          "p90": null
+        },
+        "remaining_seconds": {
+          "p10": null,
+          "p20": null,
+          "p50": null,
+          "p80": null,
+          "p90": null
+        },
+        "active_remaining_seconds": {
+          "p10": null,
+          "p20": null,
+          "p50": null,
+          "p80": null,
+          "p90": null
+        },
+        "elapsed_active_seconds": 720.206802,
+        "waiting_for": [],
+        "limited_by": [],
+        "reason": "insufficient_history",
+        "reason_detail": "no_comparable_history",
+        "confidence_label": "none",
+        "confidence_reason": "no forecast: no comparable history",
+        "assumptions": [
+          "time to completion if this attempt completes successfully",
+          "task category unknown; cohorts span all categories",
+          "model unknown"
+        ],
+        "effective_sample_size": 0.0,
+        "cohort_level": null,
+        "cohort": {
+          "level": null,
+          "n_completed": 0,
+          "n_stopped": 0,
+          "n_unfinished": 0,
+          "n_groups": 0,
+          "levels": [],
+          "nearest_models": []
+        },
+        "method": "similarity_survival_v1",
+        "predictor_version": "0.2.1",
+        "up_to_date": true
+      }
+    },
+    "computed": 1
+  },
+  "workflows": {}
+}
