@@ -45,6 +45,17 @@ public struct Blocker: Decodable, Equatable, Sendable {
     var status: String
 }
 
+/// How a single task stands.
+struct TaskState: Decodable, Sendable {
+    var status: String
+    var endReason: String?
+
+    enum CodingKeys: String, CodingKey {
+        case status
+        case endReason = "end_reason"
+    }
+}
+
 public struct TaskList: Decodable, Sendable {
     var items: [TaskItem]
     var asOf: Date

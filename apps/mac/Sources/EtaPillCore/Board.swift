@@ -201,11 +201,7 @@ private let words = [
 ]
 
 private func address(of run: String, _ server: URL) -> URL {
-    // As `encodeURIComponent` in the dashboard, but for characters that need no escaping either way.
-    let plain = CharacterSet(
-        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
-    let name = run.addingPercentEncoding(withAllowedCharacters: plain) ?? ""
-    return URL(string: "/dashboard/runs/\(name)", relativeTo: server)!.absoluteURL
+    return URL(string: "/dashboard/runs/\(escaped(run))", relativeTo: server)!.absoluteURL
 }
 
 /// Rows of the same title get their start time, with seconds if the minute is the same too.
