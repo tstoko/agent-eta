@@ -8,6 +8,16 @@ struct Helper {
     static let executable = Bundle(for: Anchor.self).bundleURL.deletingLastPathComponent()
         .appending(path: "eta-claude-hook")
 
+    /// The first start of a freshly built program takes long, while macOS checks it.
+    private static let warm: Void = {
+        let process = Process()
+        process.executableURL = executable
+        process.environment = ["ETA_SUPPORT_DIR": "/dev/null", "ETA_URL": "http://127.0.0.1:1"]
+        process.standardInput = FileHandle.nullDevice
+        try? process.run()
+        process.waitUntilExit()
+    }()
+
     var support: URL
     /// Nothing listens there.
     var server = "http://127.0.0.1:1"
@@ -36,6 +46,7 @@ struct Helper {
     }
 
     func run(_ input: Data) throws -> Result {
+        _ = Self.warm
         let began = ContinuousClock.now
         let (process, pipe) = try start(input)
         let output = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
