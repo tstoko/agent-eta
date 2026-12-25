@@ -28,22 +28,17 @@ earlier work took and tells you what to expect: a range such as **3–6 min left
 It runs on your computer, works with any model that something can observe, and only watches. It never starts, stops or
 changes your agents.
 
-<table>
-  <tr>
-    <td width="42%" valign="middle">
-      <h3>A pill for Claude Code</h3>
-      <p>Always on your Mac's screen, never in the way. Point at it to see what finishes next. It turns amber when
-      Claude needs you and green when something is done.</p>
-      <p><a href="docs/mac.md">Mac guide</a></p>
-    </td>
-    <td width="58%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/pill-dark.png">
-        <img alt="The pill, opened: five pieces of work with the time each still needs. Demo data." src="docs/images/readme/pill-light.png">
-      </picture>
-    </td>
-  </tr>
-</table>
+### A pill for Claude Code
+
+Always on your Mac's screen, never in the way. Point at it to see what finishes next. It turns amber when Claude needs you
+and green when something is done. [Mac guide](docs/mac.md)
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/pill-dark.png">
+    <img alt="The pill, opened: five pieces of work with the time each still needs. Demo data." src="docs/images/readme/pill-light.png" width="440">
+  </picture>
+</p>
 
 ### A live view of multi-agent workflows
 
@@ -60,9 +55,6 @@ There is no package or download yet, so start from a checkout:
 
 ```bash
 git clone https://github.com/tstoko/agent-eta.git
-```
-
-```bash
 cd agent-eta
 ```
 
@@ -71,15 +63,9 @@ cd agent-eta
 Needs macOS 14, Xcode, [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/) 22 or later.
 
 ```bash
-make mac-install          # the pill and its local server
-```
-
-```bash
-make mac-hooks-show       # what would be added to Claude Code's settings; changes nothing
-```
-
-```bash
-make mac-hooks-install    # add it, and keep a backup
+make mac-install         # the pill and its local server
+make mac-hooks-show      # see what would be added to Claude Code's settings
+make mac-hooks-install   # add it, and keep a backup
 ```
 
 Start a new Claude Code session and work as usual. Times appear after about six to ten finished requests.
