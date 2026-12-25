@@ -1,6 +1,7 @@
 .PHONY: setup lint typecheck test check web-setup web-check extension extension-package extension-test dashboard dashboard-test migrate serve demo forecast-demo sdk-quickstart openapi up down \
 	five-agents five-agents-simulated workflow-load-smoke stream-load \
-	data-sources data-fixtures data-import-fixtures attribution capabilities licences audit links
+	data-sources data-fixtures data-import-fixtures attribution capabilities licences audit links \
+	mac-build mac-test mac-install mac-uninstall mac-hooks-show mac-hooks-install mac-hooks-uninstall
 
 # Workspace sources on PYTHONPATH: makes every command independent of editable-install .pth
 # files, which this uv version can leave flagged hidden on macOS (Python then skips them).
@@ -78,3 +79,26 @@ links:  ## broken relative links and anchors in the Markdown files
 	$(RUN) python infra/release/links.py
 audit:  ## known vulnerabilities in all locked dependencies; needs the network
 	infra/release/audit.sh
+
+# --- Mac pill and its Claude Code connection (docs/mac.md) ---
+MAC_SUPPORT ?= $(or $(ETA_SUPPORT_DIR),$(HOME)/Library/Application Support/Agent ETA)
+CLAUDE_SETTINGS ?= $(HOME)/.claude/settings.json
+MAC_HOOKS = $(RUN) python apps/mac/install/claude_hooks.py
+MAC_HOOK_ARGS = --settings "$(CLAUDE_SETTINGS)" --command "$(MAC_SUPPORT)/bin/eta-claude-hook"
+
+mac-hooks-show:  ## the lines mac-hooks-install would add to Claude Code's settings; changes nothing
+	$(MAC_HOOKS) show $(MAC_HOOK_ARGS)
+mac-hooks-install:  ## connect Claude Code; keeps a dated copy of the settings
+	$(MAC_HOOKS) install $(MAC_HOOK_ARGS)
+mac-hooks-uninstall:
+	$(MAC_HOOKS) uninstall $(MAC_HOOK_ARGS)
+
+mac-build:  ## the pill and the hook helper, without installing anything
+	swift build -c release --package-path apps/mac --scratch-path "$(HOME)/Library/Caches/agent-eta/swift-hook"
+mac-test:  ## Swift and Python tests of the Mac part; installs into temporary folders only
+	swift test --package-path apps/mac --scratch-path "$(HOME)/Library/Caches/agent-eta/swift-hook"
+	$(RUN) pytest tests/release/test_mac_hook_events.py tests/release/test_mac_claude_hooks.py tests/release/test_mac_install.py
+mac-install:  ## install or update for this user; see docs/mac.md
+	apps/mac/install/install.sh $(ARGS)
+mac-uninstall:  ## remove; keeps the data unless DELETE_DATA=1
+	apps/mac/install/uninstall.sh $(if $(filter 1,$(DELETE_DATA)),--delete-data) $(ARGS)
