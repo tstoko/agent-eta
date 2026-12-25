@@ -14,7 +14,8 @@ takes. Nothing on their Mac reported its work to the server yet.
    helper starts in milliseconds.
 2. **Claude Code's hooks are the source.** One request is one task, a session is one run, the project folder is the
    workflow. The helper declares only the fields it uses, so prompts, replies, commands and paths are never held. It
-   prints nothing, exits 0 and ends within a second.
+   prints nothing, exits 0 and ends within a second whatever the server does. Saving a report may take up to 3 seconds
+   on a very busy computer, because a lost one would leave a finished request on the screen.
 3. **An end that nobody saw is not called finished.** `Interrupt` exists only from Claude Code 2.1.335. Without it the
    next request or the session's end closes the task as `end_not_observed`.
 4. **Quiet work is not counted:** after 30 minutes without a sign, or 8 hours if it waits for the user. Work whose

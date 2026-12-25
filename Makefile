@@ -96,7 +96,8 @@ mac-hooks-uninstall:
 mac-build:  ## the pill and the hook helper, without installing anything
 	swift build -c release --package-path apps/mac --scratch-path "$(HOME)/Library/Caches/agent-eta/swift-hook"
 mac-test:  ## Swift and Python tests of the Mac part; installs into temporary folders only
-	swift test --package-path apps/mac --scratch-path "$(HOME)/Library/Caches/agent-eta/swift-hook"
+	swift test --package-path apps/mac --scratch-path "$(HOME)/Library/Caches/agent-eta/swift-hook" --filter EtaPillCoreTests
+	swift test --package-path apps/mac --scratch-path "$(HOME)/Library/Caches/agent-eta/swift-hook" --filter EtaHookCoreTests --no-parallel
 	$(RUN) pytest tests/release/test_mac_hook_events.py tests/release/test_mac_claude_hooks.py tests/release/test_mac_install.py
 mac-install:  ## install or update for this user; see docs/mac.md
 	apps/mac/install/install.sh $(ARGS)

@@ -6,13 +6,14 @@ private let cap = 5_000
 private let batchSize = 500
 private let logLimit = 1_000_000
 
-/// The server's address. Only this computer's own: whatever the environment says, nothing is
-/// sent elsewhere.
-public func serverURL(_ value: String?) -> URL {
-    let standard = URL(string: defaultServer)!
-    guard let value, let url = URL(string: value), ["http", "https"].contains(url.scheme),
+/// The server's address: the standard one, or the one given in its place. Only this computer's own:
+/// whatever the environment says, nothing is sent elsewhere. Nil if the given one cannot be used; it
+/// does not mean the standard one, which would get reports that were meant for another.
+public func serverURL(_ value: String?) -> URL? {
+    guard let value, !value.isEmpty else { return URL(string: defaultServer) }
+    guard let url = URL(string: value), ["http", "https"].contains(url.scheme),
         ["127.0.0.1", "localhost", "::1"].contains(url.host(percentEncoded: false)?.trimmingCharacters(in: .init(charactersIn: "[]")))
-    else { return standard }
+    else { return nil }
     return url
 }
 

@@ -155,13 +155,16 @@ func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(second
         let heard = await Heard(server) { $0.combine = 0.5 }
         await heard.until("a board") { $0.board != nil }
         let before = server.count("GET /v1/tasks?")
+        let began = Date()
         for i in 0..<100 {
             server.set("b\(i % 10)", .init(run: "two"))
             await pause(0.004)
         }
+        // About 0.5 s; on a slow computer the changes come over a longer time.
+        let most = 2 + Int((Date().timeIntervalSince(began) / 0.5).rounded(.up))
         await heard.until("both") { $0.board?.count == 2 }
         await pause(1)
-        #expect((1...3).contains(server.count("GET /v1/tasks?") - before))
+        #expect((1...most).contains(server.count("GET /v1/tasks?") - before))
         server.stop()
     }
 

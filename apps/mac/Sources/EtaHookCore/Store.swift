@@ -23,7 +23,7 @@ public struct Store {
         else { return }
         try Files.makeFolder(states)
         try Files.makeFolder(spool)
-        guard let lock = Files.Lock(states.appending(path: "\(session).lock"), wait: .milliseconds(400)) else {
+        guard let lock = Files.Lock(states.appending(path: "\(session).lock"), wait: .milliseconds(2_500)) else {
             throw Busy()
         }
         defer { withExtendedLifetime(lock) {} }

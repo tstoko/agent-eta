@@ -44,6 +44,21 @@ private func runAtOnce(_ count: Int, _ helper: Helper, _ data: Data) throws {
     #expect(last.filter { $0 != "run_started" } == ["task_started", "task_blocked", "task_completed"])
 }
 
+/// On a busy computer another hook can hold the lock for long. The report is worth more than the wait.
+@Test func aReportIsSavedEvenIfItHasToWaitForItsTurn() throws {
+    let support = try temporaryFolder()
+    let helper = Helper(support: support)
+    try Files.makeFolder(support.appending(path: "state"))
+    var lock = Files.Lock(support.appending(path: "state/s-1.lock"))
+    #expect(lock != nil)
+    let (process, _) = try helper.start(input("UserPromptSubmit"))
+    Thread.sleep(forTimeInterval: 1.3)
+    lock = nil
+    process.waitUntilExit()
+    #expect(process.terminationStatus == 0)
+    #expect(try spooled(support).count == 2)
+}
+
 @Test func theStateIsCarriedFromOneCallToTheNext() throws {
     let support = try temporaryFolder()
     let store = Store(root: support)

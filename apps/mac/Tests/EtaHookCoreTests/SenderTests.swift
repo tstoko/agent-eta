@@ -193,11 +193,11 @@ func theWorkflowIsNamedBeforeTheEventsOfANewRun(code: Int) throws {
 @Test(arguments: [
     (nil, "http://127.0.0.1:8791"), ("", "http://127.0.0.1:8791"),
     ("http://127.0.0.1:9000", "http://127.0.0.1:9000"), ("http://localhost:9000", "http://localhost:9000"),
-    ("http://[::1]:9000", "http://[::1]:9000"), ("http://example.com", "http://127.0.0.1:8791"),
-    ("http://127.0.0.1.example.com", "http://127.0.0.1:8791"), ("file:///tmp/x", "http://127.0.0.1:8791"),
-])
-func nothingIsSentOffThisComputer(value: String?, expected: String) {
-    #expect(serverURL(value).absoluteString == expected)
+    ("http://[::1]:9000", "http://[::1]:9000"), ("http://example.com", nil),
+    ("http://127.0.0.1.example.com", nil), ("file:///tmp/x", nil), ("not an address", nil),
+] as [(String?, String?)])
+func nothingIsSentOffThisComputer(value: String?, expected: String?) {
+    #expect(serverURL(value)?.absoluteString == expected)
 }
 
 @Test func test_never_prints_and_always_exits_zero() throws {
