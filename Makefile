@@ -1,6 +1,7 @@
 .PHONY: setup lint typecheck test check web-setup web-check extension extension-package extension-test dashboard dashboard-test migrate serve demo forecast-demo sdk-quickstart openapi up down \
 	five-agents five-agents-simulated workflow-load-smoke stream-load \
-	data-sources data-fixtures data-import-fixtures attribution capabilities licences audit links
+	data-sources data-fixtures data-import-fixtures attribution capabilities licences audit links \
+	mac-hooks-show mac-hooks-install mac-hooks-uninstall
 
 # Workspace sources on PYTHONPATH: makes every command independent of editable-install .pth
 # files, which this uv version can leave flagged hidden on macOS (Python then skips them).
@@ -78,3 +79,16 @@ links:  ## broken relative links and anchors in the Markdown files
 	$(RUN) python infra/release/links.py
 audit:  ## known vulnerabilities in all locked dependencies; needs the network
 	infra/release/audit.sh
+
+# --- Mac pill and its Claude Code connection (docs/mac.md) ---
+MAC_SUPPORT ?= $(or $(ETA_SUPPORT_DIR),$(HOME)/Library/Application Support/Agent ETA)
+CLAUDE_SETTINGS ?= $(HOME)/.claude/settings.json
+MAC_HOOKS = $(RUN) python apps/mac/install/claude_hooks.py
+MAC_HOOK_ARGS = --settings "$(CLAUDE_SETTINGS)" --command "$(MAC_SUPPORT)/bin/eta-claude-hook"
+
+mac-hooks-show:  ## the lines mac-hooks-install would add to Claude Code's settings; changes nothing
+	$(MAC_HOOKS) show $(MAC_HOOK_ARGS)
+mac-hooks-install:  ## connect Claude Code; keeps a dated copy of the settings
+	$(MAC_HOOKS) install $(MAC_HOOK_ARGS)
+mac-hooks-uninstall:
+	$(MAC_HOOKS) uninstall $(MAC_HOOK_ARGS)
