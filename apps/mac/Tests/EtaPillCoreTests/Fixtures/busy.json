@@ -1,0 +1,1451 @@
+{
+ "tasks": {
+  "items": [
+   {
+    "task_id": "agents.code",
+    "run_id": "agents",
+    "workflow_id": "wf-agents",
+    "parent_task_id": null,
+    "agent_id": null,
+    "status": "running",
+    "attempt": 1,
+    "queued_at": null,
+    "first_started_at": "2026-12-25T18:18:17.340522Z",
+    "started_at": "2026-12-25T18:18:17.340522Z",
+    "finished_at": null,
+    "last_event_at": "2026-12-25T18:18:17.340522Z",
+    "active_duration_seconds": null,
+    "waiting_seconds": 0.0,
+    "blocked_seconds": 0.0,
+    "source_type": "sdk_instrumented",
+    "source_name": "fixture",
+    "provider": null,
+    "model_id": null,
+    "task_type": "agent_run",
+    "task_category": null,
+    "event_count": 1,
+    "task_key": "code",
+    "resource_pool": null,
+    "active_seconds": 0.0,
+    "active_since": "2026-12-25T18:18:17.340522Z",
+    "idle_since": null,
+    "end_reason": null,
+    "upstream_task_ids": [],
+    "anomalies": [],
+    "workflow_name": "five agents",
+    "waiting_for": [],
+    "forecast": null
+   },
+   {
+    "task_id": "outlasted.1",
+    "run_id": "outlasted",
+    "workflow_id": null,
+    "parent_task_id": null,
+    "agent_id": null,
+    "status": "running",
+    "attempt": 1,
+    "queued_at": null,
+    "first_started_at": "2026-12-25T17:31:17.340522Z",
+    "started_at": "2026-12-25T17:31:17.340522Z",
+    "finished_at": null,
+    "last_event_at": "2026-12-25T18:18:17.340522Z",
+    "active_duration_seconds": null,
+    "waiting_seconds": 0.0,
+    "blocked_seconds": 0.0,
+    "source_type": "sdk_instrumented",
+    "source_name": "fixture",
+    "provider": null,
+    "model_id": null,
+    "task_type": "tool_call",
+    "task_category": null,
+    "event_count": 2,
+    "task_key": null,
+    "resource_pool": null,
+    "active_seconds": 0.0,
+    "active_since": "2026-12-25T17:31:17.340522Z",
+    "idle_since": null,
+    "end_reason": null,
+    "upstream_task_ids": [],
+    "anomalies": [],
+    "workflow_name": null,
+    "waiting_for": [],
+    "forecast": null
+   },
+   {
+    "task_id": "running.1",
+    "run_id": "running",
+    "workflow_id": "wf-eta",
+    "parent_task_id": null,
+    "agent_id": null,
+    "status": "running",
+    "attempt": 1,
+    "queued_at": null,
+    "first_started_at": "2026-12-25T18:18:17.340522Z",
+    "started_at": "2026-12-25T18:18:17.340522Z",
+    "finished_at": null,
+    "last_event_at": "2026-12-25T18:18:17.340522Z",
+    "active_duration_seconds": null,
+    "waiting_seconds": 0.0,
+    "blocked_seconds": 0.0,
+    "source_type": "sdk_instrumented",
+    "source_name": "fixture",
+    "provider": null,
+    "model_id": null,
+    "task_type": "agent_run",
+    "task_category": null,
+    "event_count": 1,
+    "task_key": null,
+    "resource_pool": null,
+    "active_seconds": 0.0,
+    "active_since": "2026-12-25T18:18:17.340522Z",
+    "idle_since": null,
+    "end_reason": null,
+    "upstream_task_ids": [],
+    "anomalies": [],
+    "workflow_name": "Agent ETA",
+    "waiting_for": [],
+    "forecast": null
+   },
+   {
+    "task_id": "agents.research",
+    "run_id": "agents",
+    "workflow_id": "wf-agents",
+    "parent_task_id": null,
+    "agent_id": null,
+    "status": "running",
+    "attempt": 1,
+    "queued_at": null,
+    "first_started_at": "2026-12-25T18:17:17.340522Z",
+    "started_at": "2026-12-25T18:17:17.340522Z",
+    "finished_at": null,
+    "last_event_at": "2026-12-25T18:17:17.340522Z",
+    "active_duration_seconds": null,
+    "waiting_seconds": 0.0,
+    "blocked_seconds": 0.0,
+    "source_type": "sdk_instrumented",
+    "source_name": "fixture",
+    "provider": null,
+    "model_id": null,
+    "task_type": "agent_run",
+    "task_category": null,
+    "event_count": 1,
+    "task_key": "research",
+    "resource_pool": null,
+    "active_seconds": 0.0,
+    "active_since": "2026-12-25T18:17:17.340522Z",
+    "idle_since": null,
+    "end_reason": null,
+    "upstream_task_ids": [],
+    "anomalies": [],
+    "workflow_name": "five agents",
+    "waiting_for": [],
+    "forecast": null
+   },
+   {
+    "task_id": "asked.1",
+    "run_id": "asked",
+    "workflow_id": "wf-site",
+    "parent_task_id": null,
+    "agent_id": null,
+    "status": "blocked",
+    "attempt": 1,
+    "queued_at": null,
+    "first_started_at": "2026-12-25T18:14:17.340522Z",
+    "started_at": "2026-12-25T18:14:17.340522Z",
+    "finished_at": null,
+    "last_event_at": "2026-12-25T18:16:17.340522Z",
+    "active_duration_seconds": null,
+    "waiting_seconds": 0.0,
+    "blocked_seconds": 0.0,
+    "source_type": "sdk_instrumented",
+    "source_name": "fixture",
+    "provider": null,
+    "model_id": null,
+    "task_type": "agent_run",
+    "task_category": null,
+    "event_count": 2,
+    "task_key": null,
+    "resource_pool": null,
+    "active_seconds": 120.0,
+    "active_since": null,
+    "idle_since": "2026-12-25T18:16:17.340522Z",
+    "end_reason": null,
+    "upstream_task_ids": [],
+    "anomalies": [],
+    "workflow_name": "website",
+    "waiting_for": [],
+    "forecast": null
+   },
+   {
+    "task_id": "same-name.1",
+    "run_id": "same-name",
+    "workflow_id": "wf-eta",
+    "parent_task_id": null,
+    "agent_id": null,
+    "status": "running",
+    "attempt": 1,
+    "queued_at": null,
+    "first_started_at": "2026-12-25T18:15:17.340522Z",
+    "started_at": "2026-12-25T18:15:17.340522Z",
+    "finished_at": null,
+    "last_event_at": "2026-12-25T18:15:17.340522Z",
+    "active_duration_seconds": null,
+    "waiting_seconds": 0.0,
+    "blocked_seconds": 0.0,
+    "source_type": "sdk_instrumented",
+    "source_name": "fixture",
+    "provider": null,
+    "model_id": null,
+    "task_type": "agent_run",
+    "task_category": null,
+    "event_count": 1,
+    "task_key": null,
+    "resource_pool": null,
+    "active_seconds": 0.0,
+    "active_since": "2026-12-25T18:15:17.340522Z",
+    "idle_since": null,
+    "end_reason": null,
+    "upstream_task_ids": [],
+    "anomalies": [],
+    "workflow_name": "Agent ETA",
+    "waiting_for": [],
+    "forecast": null
+   },
+   {
+    "task_id": "agents.review",
+    "run_id": "agents",
+    "workflow_id": "wf-agents",
+    "parent_task_id": null,
+    "agent_id": null,
+    "status": "pending",
+    "attempt": 1,
+    "queued_at": "2026-12-25T18:13:17.340522Z",
+    "first_started_at": null,
+    "started_at": null,
+    "finished_at": null,
+    "last_event_at": "2026-12-25T18:13:17.340522Z",
+    "active_duration_seconds": null,
+    "waiting_seconds": 0.0,
+    "blocked_seconds": 0.0,
+    "source_type": "sdk_instrumented",
+    "source_name": "fixture",
+    "provider": null,
+    "model_id": null,
+    "task_type": "agent_run",
+    "task_category": null,
+    "event_count": 1,
+    "task_key": "review",
+    "resource_pool": null,
+    "active_seconds": null,
+    "active_since": null,
+    "idle_since": null,
+    "end_reason": null,
+    "upstream_task_ids": [],
+    "anomalies": [],
+    "workflow_name": "five agents",
+    "waiting_for": [
+     {
+      "task_id": "agents.code",
+      "task_key": "code",
+      "status": "running"
+     },
+     {
+      "task_id": "agents.research",
+      "task_key": "research",
+      "status": "running"
+     }
+    ],
+    "forecast": null
+   },
+   {
+    "task_id": "nightly-import",
+    "run_id": "first-of-its-kind",
+    "workflow_id": null,
+    "parent_task_id": null,
+    "agent_id": null,
+    "status": "running",
+    "attempt": 1,
+    "queued_at": null,
+    "first_started_at": "2026-12-25T18:07:17.340522Z",
+    "started_at": "2026-12-25T18:07:17.340522Z",
+    "finished_at": null,
+    "last_event_at": "2026-12-25T18:07:17.340522Z",
+    "active_duration_seconds": null,
+    "waiting_seconds": 0.0,
+    "blocked_seconds": 0.0,
+    "source_type": "sdk_instrumented",
+    "source_name": "fixture",
+    "provider": null,
+    "model_id": null,
+    "task_type": "model_call",
+    "task_category": null,
+    "event_count": 1,
+    "task_key": null,
+    "resource_pool": null,
+    "active_seconds": 0.0,
+    "active_since": "2026-12-25T18:07:17.340522Z",
+    "idle_since": null,
+    "end_reason": null,
+    "upstream_task_ids": [],
+    "anomalies": [],
+    "workflow_name": null,
+    "waiting_for": [],
+    "forecast": {
+     "forecast_id": "92a7ada2-3c4c-41f5-b3ec-65fc824c658d",
+     "basis": "task",
+     "as_of": "2026-12-25T18:19:17.547324Z",
+     "attempt": 1,
+     "status": "running",
+     "predicted_start_at": {
+      "p10": null,
+      "p20": null,
+      "p50": null,
+      "p80": null,
+      "p90": null
+     },
+     "predicted_finish_at": {
+      "p10": null,
+      "p20": null,
+      "p50": null,
+      "p80": null,
+      "p90": null
+     },
+     "remaining_seconds": {
+      "p10": null,
+      "p20": null,
+      "p50": null,
+      "p80": null,
+      "p90": null
+     },
+     "active_remaining_seconds": {
+      "p10": null,
+      "p20": null,
+      "p50": null,
+      "p80": null,
+      "p90": null
+     },
+     "elapsed_active_seconds": 720.206802,
+     "waiting_for": [],
+     "limited_by": [],
+     "reason": "insufficient_history",
+     "reason_detail": "no_comparable_history",
+     "confidence_label": "none",
+     "confidence_reason": "no forecast: no comparable history",
+     "assumptions": [
+      "time to completion if this attempt completes successfully",
+      "task category unknown; cohorts span all categories",
+      "model unknown"
+     ],
+     "effective_sample_size": 0.0,
+     "cohort_level": null,
+     "cohort": {
+      "level": null,
+      "n_completed": 0,
+      "n_stopped": 0,
+      "n_unfinished": 0,
+      "n_groups": 0,
+      "levels": [],
+      "nearest_models": []
+     },
+     "method": "similarity_survival_v1",
+     "predictor_version": "0.2.1",
+     "up_to_date": true
+    }
+   },
+   {
+    "task_id": "silent.1",
+    "run_id": "silent",
+    "workflow_id": null,
+    "parent_task_id": null,
+    "agent_id": null,
+    "status": "running",
+    "attempt": 1,
+    "queued_at": null,
+    "first_started_at": "2026-12-25T17:45:17.340522Z",
+    "started_at": "2026-12-25T17:45:17.340522Z",
+    "finished_at": null,
+    "last_event_at": "2026-12-25T17:45:17.340522Z",
+    "active_duration_seconds": null,
+    "waiting_seconds": 0.0,
+    "blocked_seconds": 0.0,
+    "source_type": "sdk_instrumented",
+    "source_name": "fixture",
+    "provider": null,
+    "model_id": null,
+    "task_type": "agent_run",
+    "task_category": null,
+    "event_count": 1,
+    "task_key": null,
+    "resource_pool": null,
+    "active_seconds": 0.0,
+    "active_since": "2026-12-25T17:45:17.340522Z",
+    "idle_since": null,
+    "end_reason": null,
+    "upstream_task_ids": [],
+    "anomalies": [],
+    "workflow_name": null,
+    "waiting_for": [],
+    "forecast": null
+   }
+  ],
+  "limit": 100,
+  "offset": 0,
+  "total": 9,
+  "as_of": "2026-12-25T18:19:17.612786Z"
+ },
+ "forecasts": {
+  "as_of": "2026-12-25T18:19:17.618200Z",
+  "forecasts": {
+   "nightly-import": {
+    "forecast_id": "92a7ada2-3c4c-41f5-b3ec-65fc824c658d",
+    "basis": "task",
+    "as_of": "2026-12-25T18:19:17.547324Z",
+    "attempt": 1,
+    "status": "running",
+    "predicted_start_at": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "predicted_finish_at": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "remaining_seconds": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "active_remaining_seconds": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "elapsed_active_seconds": 720.206802,
+    "waiting_for": [],
+    "limited_by": [],
+    "reason": "insufficient_history",
+    "reason_detail": "no_comparable_history",
+    "confidence_label": "none",
+    "confidence_reason": "no forecast: no comparable history",
+    "assumptions": [
+     "time to completion if this attempt completes successfully",
+     "task category unknown; cohorts span all categories",
+     "model unknown"
+    ],
+    "effective_sample_size": 0.0,
+    "cohort_level": null,
+    "cohort": {
+     "level": null,
+     "n_completed": 0,
+     "n_stopped": 0,
+     "n_unfinished": 0,
+     "n_groups": 0,
+     "levels": [],
+     "nearest_models": []
+    },
+    "method": "similarity_survival_v1",
+    "predictor_version": "0.2.1",
+    "up_to_date": true
+   },
+   "agents.code": {
+    "forecast_id": "16e312c6-3e5b-4864-850e-91eb99c68c0a",
+    "basis": "task",
+    "as_of": "2026-12-25T18:19:17.618200Z",
+    "attempt": 1,
+    "status": "running",
+    "predicted_start_at": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "predicted_finish_at": {
+     "p10": "2026-12-25T18:21:39.920399Z",
+     "p20": "2026-12-25T18:21:47.307045Z",
+     "p50": "2026-12-25T18:24:00.113863Z",
+     "p80": "2026-12-25T18:26:34.352439Z",
+     "p90": null
+    },
+    "remaining_seconds": {
+     "p10": 142.302198868012,
+     "p20": 149.68884513344065,
+     "p50": 282.49566251425153,
+     "p80": 436.734239130676,
+     "p90": null
+    },
+    "active_remaining_seconds": {
+     "p10": 142.302198868012,
+     "p20": 149.68884513344065,
+     "p50": 282.49566251425153,
+     "p80": 436.734239130676,
+     "p90": null
+    },
+    "elapsed_active_seconds": 60.277678,
+    "waiting_for": [],
+    "limited_by": [],
+    "reason": null,
+    "reason_detail": null,
+    "confidence_label": "limited_history",
+    "confidence_reason": "broad uncertainty; 15 comparable completed tasks from 15 runs (effective sample size 13.4, cohort target_type); accuracy not yet measured here",
+    "assumptions": [
+     "time to completion if this attempt completes successfully",
+     "no further waiting or blocked time",
+     "too little closely matching history; based on tasks of the same type, including other task categories and models",
+     "task category unknown; cohorts span all categories",
+     "model unknown"
+    ],
+    "effective_sample_size": 13.353927208115575,
+    "cohort_level": "target_type",
+    "cohort": {
+     "level": "target_type",
+     "n_completed": 15,
+     "n_stopped": 0,
+     "n_unfinished": 5,
+     "n_groups": 15,
+     "levels": [
+      {
+       "level": "same_group",
+       "n_completed": 1,
+       "n_stopped": 0,
+       "n_unfinished": 1,
+       "effective_sample_size": 1.0,
+       "share": 0.09090909090909091
+      },
+      {
+       "level": "target_type",
+       "n_completed": 15,
+       "n_stopped": 0,
+       "n_unfinished": 5,
+       "effective_sample_size": 14.999834722419894,
+       "share": 0.9090909090909091
+      }
+     ],
+     "nearest_models": []
+    },
+    "method": "similarity_survival_v1",
+    "predictor_version": "0.2.1",
+    "up_to_date": true
+   },
+   "agents.research": {
+    "forecast_id": "0f079c1e-01bc-4749-a04a-1804c7217b08",
+    "basis": "task",
+    "as_of": "2026-12-25T18:19:17.618200Z",
+    "attempt": 1,
+    "status": "running",
+    "predicted_start_at": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "predicted_finish_at": {
+     "p10": "2026-12-25T18:20:39.920399Z",
+     "p20": "2026-12-25T18:20:47.307045Z",
+     "p50": "2026-12-25T18:23:00.113863Z",
+     "p80": "2026-12-25T18:25:34.352439Z",
+     "p90": null
+    },
+    "remaining_seconds": {
+     "p10": 82.30219886801201,
+     "p20": 89.68884513344067,
+     "p50": 222.49566251425153,
+     "p80": 376.734239130676,
+     "p90": null
+    },
+    "active_remaining_seconds": {
+     "p10": 82.30219886801201,
+     "p20": 89.68884513344067,
+     "p50": 222.49566251425153,
+     "p80": 376.734239130676,
+     "p90": null
+    },
+    "elapsed_active_seconds": 120.277678,
+    "waiting_for": [],
+    "limited_by": [],
+    "reason": null,
+    "reason_detail": null,
+    "confidence_label": "limited_history",
+    "confidence_reason": "broad uncertainty; 15 comparable completed tasks from 15 runs (effective sample size 13.4, cohort target_type); accuracy not yet measured here",
+    "assumptions": [
+     "time to completion if this attempt completes successfully",
+     "no further waiting or blocked time",
+     "too little closely matching history; based on tasks of the same type, including other task categories and models",
+     "task category unknown; cohorts span all categories",
+     "model unknown"
+    ],
+    "effective_sample_size": 13.353927208115575,
+    "cohort_level": "target_type",
+    "cohort": {
+     "level": "target_type",
+     "n_completed": 15,
+     "n_stopped": 0,
+     "n_unfinished": 5,
+     "n_groups": 15,
+     "levels": [
+      {
+       "level": "same_group",
+       "n_completed": 1,
+       "n_stopped": 0,
+       "n_unfinished": 1,
+       "effective_sample_size": 1.0,
+       "share": 0.09090909090909091
+      },
+      {
+       "level": "target_type",
+       "n_completed": 15,
+       "n_stopped": 0,
+       "n_unfinished": 5,
+       "effective_sample_size": 14.999834722419894,
+       "share": 0.9090909090909091
+      }
+     ],
+     "nearest_models": []
+    },
+    "method": "similarity_survival_v1",
+    "predictor_version": "0.2.1",
+    "up_to_date": true
+   },
+   "outlasted.1": {
+    "forecast_id": "a6fd1f7d-0ccf-4837-a1c3-cf437cd0bf2a",
+    "basis": "task",
+    "as_of": "2026-12-25T18:19:17.618200Z",
+    "attempt": 1,
+    "status": "running",
+    "predicted_start_at": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "predicted_finish_at": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "remaining_seconds": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "active_remaining_seconds": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "elapsed_active_seconds": 2880.277678,
+    "waiting_for": [],
+    "limited_by": [],
+    "reason": "insufficient_history",
+    "reason_detail": "elapsed_exceeds_supported_history",
+    "confidence_label": "none",
+    "confidence_reason": "no forecast: elapsed exceeds supported history",
+    "assumptions": [
+     "time to completion if this attempt completes successfully",
+     "task category unknown; cohorts span all categories",
+     "model unknown"
+    ],
+    "effective_sample_size": 0.0,
+    "cohort_level": null,
+    "cohort": {
+     "level": null,
+     "n_completed": 8,
+     "n_stopped": 0,
+     "n_unfinished": 0,
+     "n_groups": 8,
+     "levels": [
+      {
+       "level": "target_type",
+       "n_completed": 8,
+       "n_stopped": 0,
+       "n_unfinished": 0,
+       "effective_sample_size": 7.999999986916677,
+       "share": 1.0
+      }
+     ],
+     "nearest_models": []
+    },
+    "method": "similarity_survival_v1",
+    "predictor_version": "0.2.1",
+    "up_to_date": true
+   },
+   "running.1": {
+    "forecast_id": "49bb441c-cd70-4069-b5d7-c7cf0cd6c335",
+    "basis": "task",
+    "as_of": "2026-12-25T18:19:17.618200Z",
+    "attempt": 1,
+    "status": "running",
+    "predicted_start_at": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "predicted_finish_at": {
+     "p10": "2026-12-25T18:21:38.147843Z",
+     "p20": "2026-12-25T18:22:01.581288Z",
+     "p50": "2026-12-25T18:24:21.871900Z",
+     "p80": "2026-12-25T18:26:41.004462Z",
+     "p90": null
+    },
+    "remaining_seconds": {
+     "p10": 140.52964258237455,
+     "p20": 163.9630882130867,
+     "p50": 304.25370008910755,
+     "p80": 443.3862615978508,
+     "p90": null
+    },
+    "active_remaining_seconds": {
+     "p10": 140.52964258237455,
+     "p20": 163.9630882130867,
+     "p50": 304.25370008910755,
+     "p80": 443.3862615978508,
+     "p90": null
+    },
+    "elapsed_active_seconds": 60.277678,
+    "waiting_for": [],
+    "limited_by": [],
+    "reason": null,
+    "reason_detail": null,
+    "confidence_label": "limited_history",
+    "confidence_reason": "broad uncertainty; 15 comparable completed tasks from 15 runs (effective sample size 15.0, cohort target_type); accuracy not yet measured here",
+    "assumptions": [
+     "time to completion if this attempt completes successfully",
+     "no further waiting or blocked time",
+     "too little closely matching history; based on tasks of the same type, including other task categories and models",
+     "task category unknown; cohorts span all categories",
+     "model unknown"
+    ],
+    "effective_sample_size": 14.981959148366807,
+    "cohort_level": "target_type",
+    "cohort": {
+     "level": "target_type",
+     "n_completed": 15,
+     "n_stopped": 0,
+     "n_unfinished": 5,
+     "n_groups": 15,
+     "levels": [
+      {
+       "level": "target_type",
+       "n_completed": 15,
+       "n_stopped": 0,
+       "n_unfinished": 5,
+       "effective_sample_size": 14.999834722419894,
+       "share": 1.0
+      }
+     ],
+     "nearest_models": []
+    },
+    "method": "similarity_survival_v1",
+    "predictor_version": "0.2.1",
+    "up_to_date": true
+   },
+   "same-name.1": {
+    "forecast_id": "3002be41-05db-42df-a033-5d1b8e3837d8",
+    "basis": "task",
+    "as_of": "2026-12-25T18:19:17.618200Z",
+    "attempt": 1,
+    "status": "running",
+    "predicted_start_at": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "predicted_finish_at": {
+     "p10": "2026-12-25T18:19:47.772567Z",
+     "p20": "2026-12-25T18:20:24.108488Z",
+     "p50": "2026-12-25T18:22:13.023066Z",
+     "p80": "2026-12-25T18:24:01.797233Z",
+     "p90": null
+    },
+    "remaining_seconds": {
+     "p10": 30.154367321282933,
+     "p20": 66.49028776622751,
+     "p50": 175.404865721184,
+     "p80": 284.1790330512513,
+     "p90": null
+    },
+    "active_remaining_seconds": {
+     "p10": 30.154367321282933,
+     "p20": 66.49028776622751,
+     "p50": 175.404865721184,
+     "p80": 284.1790330512513,
+     "p90": null
+    },
+    "elapsed_active_seconds": 240.277678,
+    "waiting_for": [],
+    "limited_by": [],
+    "reason": null,
+    "reason_detail": null,
+    "confidence_label": "limited_history",
+    "confidence_reason": "broad uncertainty; 15 comparable completed tasks from 15 runs (effective sample size 11.0, cohort target_type); accuracy not yet measured here",
+    "assumptions": [
+     "time to completion if this attempt completes successfully",
+     "no further waiting or blocked time",
+     "too little closely matching history; based on tasks of the same type, including other task categories and models",
+     "task category unknown; cohorts span all categories",
+     "model unknown"
+    ],
+    "effective_sample_size": 10.99998814361986,
+    "cohort_level": "target_type",
+    "cohort": {
+     "level": "target_type",
+     "n_completed": 15,
+     "n_stopped": 0,
+     "n_unfinished": 5,
+     "n_groups": 15,
+     "levels": [
+      {
+       "level": "target_type",
+       "n_completed": 15,
+       "n_stopped": 0,
+       "n_unfinished": 5,
+       "effective_sample_size": 10.999988143619865,
+       "share": 1.0
+      }
+     ],
+     "nearest_models": []
+    },
+    "method": "similarity_survival_v1",
+    "predictor_version": "0.2.1",
+    "up_to_date": true
+   },
+   "silent.1": {
+    "forecast_id": "777322e3-278b-4fbe-9f8a-8b2f45ec8495",
+    "basis": "task",
+    "as_of": "2026-12-25T18:19:17.618200Z",
+    "attempt": 1,
+    "status": "running",
+    "predicted_start_at": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "predicted_finish_at": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "remaining_seconds": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "active_remaining_seconds": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "elapsed_active_seconds": 2040.277678,
+    "waiting_for": [],
+    "limited_by": [],
+    "reason": "insufficient_history",
+    "reason_detail": "elapsed_exceeds_supported_history",
+    "confidence_label": "none",
+    "confidence_reason": "no forecast: elapsed exceeds supported history",
+    "assumptions": [
+     "time to completion if this attempt completes successfully",
+     "task category unknown; cohorts span all categories",
+     "model unknown"
+    ],
+    "effective_sample_size": 0.0,
+    "cohort_level": null,
+    "cohort": {
+     "level": null,
+     "n_completed": 15,
+     "n_stopped": 0,
+     "n_unfinished": 5,
+     "n_groups": 15,
+     "levels": [
+      {
+       "level": "target_type",
+       "n_completed": 15,
+       "n_stopped": 0,
+       "n_unfinished": 5,
+       "effective_sample_size": 14.999834722419894,
+       "share": 1.0
+      }
+     ],
+     "nearest_models": []
+    },
+    "method": "similarity_survival_v1",
+    "predictor_version": "0.2.1",
+    "up_to_date": true
+   },
+   "agents.review": {
+    "forecast_id": "a1eae574-c9d6-4c83-956d-35da3c828203",
+    "basis": "workflow",
+    "as_of": "2026-12-25T18:19:17.618200Z",
+    "attempt": 1,
+    "status": "pending",
+    "predicted_start_at": {
+     "p10": "2026-12-25T18:22:04.375698Z",
+     "p20": "2026-12-25T18:23:06.071689Z",
+     "p50": "2026-12-25T18:25:15.331415Z",
+     "p80": null,
+     "p90": null
+    },
+    "predicted_finish_at": {
+     "p10": "2026-12-25T18:27:00.820448Z",
+     "p20": "2026-12-25T18:28:27.354067Z",
+     "p50": "2026-12-25T18:31:17.161685Z",
+     "p80": null,
+     "p90": null
+    },
+    "remaining_seconds": {
+     "p10": 463.202248155782,
+     "p20": 549.7358669201765,
+     "p50": 719.5434847420595,
+     "p80": null,
+     "p90": null
+    },
+    "active_remaining_seconds": null,
+    "elapsed_active_seconds": null,
+    "waiting_for": [
+     {
+      "task_id": "agents.code",
+      "task_key": "code",
+      "status": "running",
+      "predicted_finish_at": {
+       "p10": "2026-12-25T18:21:39.920399Z",
+       "p20": "2026-12-25T18:21:47.307045Z",
+       "p50": "2026-12-25T18:24:00.113863Z",
+       "p80": "2026-12-25T18:26:34.352439Z",
+       "p90": null
+      }
+     },
+     {
+      "task_id": "agents.research",
+      "task_key": "research",
+      "status": "running",
+      "predicted_finish_at": {
+       "p10": "2026-12-25T18:20:39.920399Z",
+       "p20": "2026-12-25T18:20:47.307045Z",
+       "p50": "2026-12-25T18:23:00.113863Z",
+       "p80": "2026-12-25T18:25:34.352439Z",
+       "p90": null
+      }
+     }
+    ],
+    "limited_by": [
+     {
+      "task_id": "agents.code",
+      "task_key": "code",
+      "reason": "insufficient_history",
+      "reason_detail": "beyond_supported_history",
+      "share": 0.1165
+     },
+     {
+      "task_id": "agents.research",
+      "task_key": "research",
+      "reason": "insufficient_history",
+      "reason_detail": "beyond_supported_history",
+      "share": 0.116
+     },
+     {
+      "task_id": "agents.review",
+      "task_key": "review",
+      "reason": "insufficient_history",
+      "reason_detail": "beyond_supported_history",
+      "share": 0.094
+     }
+    ],
+    "reason": null,
+    "reason_detail": null,
+    "confidence_label": "limited_history",
+    "confidence_reason": null,
+    "assumptions": [],
+    "effective_sample_size": 13.353927208115575,
+    "cohort_level": "target_type",
+    "cohort": null,
+    "method": "monte_carlo_schedule_v1",
+    "predictor_version": "0.2.1",
+    "up_to_date": true
+   },
+   "asked.1": {
+    "forecast_id": "6e0e747b-7f50-4409-b79d-3588a08d05f5",
+    "basis": "workflow",
+    "as_of": "2026-12-25T18:19:17.618200Z",
+    "attempt": 1,
+    "status": "blocked",
+    "predicted_start_at": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "predicted_finish_at": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "remaining_seconds": {
+     "p10": null,
+     "p20": null,
+     "p50": null,
+     "p80": null,
+     "p90": null
+    },
+    "active_remaining_seconds": null,
+    "elapsed_active_seconds": null,
+    "waiting_for": [],
+    "limited_by": [
+     {
+      "task_id": "asked.1",
+      "task_key": null,
+      "reason": "unknown",
+      "reason_detail": "blocked_time_unknown",
+      "share": 1.0
+     }
+    ],
+    "reason": "unknown",
+    "reason_detail": "blocked_time_unknown",
+    "confidence_label": "none",
+    "confidence_reason": null,
+    "assumptions": [],
+    "effective_sample_size": 14.981959148366807,
+    "cohort_level": "target_type",
+    "cohort": null,
+    "method": "monte_carlo_schedule_v1",
+    "predictor_version": "0.2.1",
+    "up_to_date": true
+   }
+  },
+  "computed": 8
+ },
+ "workflows": {
+  "agents": {
+   "forecast_id": "a1eae574-c9d6-4c83-956d-35da3c828203",
+   "target_type": "workflow",
+   "workflow_id": "wf-agents",
+   "run_id": "agents",
+   "status": "running",
+   "as_of": "2026-12-25T18:19:17.618200Z",
+   "graph_revision": 1,
+   "predicted_finish_at": {
+    "p20": "2026-12-25T18:28:27.354067Z",
+    "p50": "2026-12-25T18:31:17.161685Z",
+    "p80": null
+   },
+   "remaining_seconds": {
+    "p20": 549.7358669201765,
+    "p50": 719.5434847420595,
+    "p80": null
+   },
+   "support": 0.685,
+   "reason": null,
+   "reason_detail": null,
+   "limited_by": [
+    {
+     "task_id": "agents.code",
+     "task_key": "code",
+     "reason": "insufficient_history",
+     "reason_detail": "beyond_supported_history",
+     "share": 0.1165
+    },
+    {
+     "task_id": "agents.research",
+     "task_key": "research",
+     "reason": "insufficient_history",
+     "reason_detail": "beyond_supported_history",
+     "share": 0.116
+    },
+    {
+     "task_id": "agents.review",
+     "task_key": "review",
+     "reason": "insufficient_history",
+     "reason_detail": "beyond_supported_history",
+     "share": 0.094
+    }
+   ],
+   "actual_finished_at": null,
+   "tasks": [
+    {
+     "task_id": "agents.plan",
+     "task_key": "plan",
+     "planned": false,
+     "target_type": "agent_run",
+     "status": "completed",
+     "attempt": 1,
+     "agent_id": null,
+     "parent_task_id": null,
+     "resource_pool": null,
+     "started_at": "2026-12-25T18:13:17.340522Z",
+     "finished_at": "2026-12-25T18:16:47.340522Z",
+     "counts_towards_completion": true,
+     "source_type": "sdk_instrumented",
+     "source_name": "fixture",
+     "provider": null,
+     "model_id": null,
+     "end_reason": null,
+     "predicted_start_at": {
+      "p20": null,
+      "p50": null,
+      "p80": null
+     },
+     "predicted_finish_at": {
+      "p20": null,
+      "p50": null,
+      "p80": null
+     },
+     "remaining_seconds": {
+      "p20": null,
+      "p50": null,
+      "p80": null
+     },
+     "waiting_for": [],
+     "slot_wait_share": 0.0,
+     "criticality": 0.0,
+     "critical_seconds": 0.0,
+     "support": 0.0,
+     "reason": "finished",
+     "reason_detail": "task_completed",
+     "limited_by": [],
+     "effective_sample_size": 0.0,
+     "cohort_level": null
+    },
+    {
+     "task_id": "agents.research",
+     "task_key": "research",
+     "planned": false,
+     "target_type": "agent_run",
+     "status": "running",
+     "attempt": 1,
+     "agent_id": null,
+     "parent_task_id": null,
+     "resource_pool": null,
+     "started_at": "2026-12-25T18:17:17.340522Z",
+     "finished_at": null,
+     "counts_towards_completion": true,
+     "source_type": "sdk_instrumented",
+     "source_name": "fixture",
+     "provider": null,
+     "model_id": null,
+     "end_reason": null,
+     "predicted_start_at": {
+      "p20": null,
+      "p50": null,
+      "p80": null
+     },
+     "predicted_finish_at": {
+      "p20": "2026-12-25T18:20:47.307045Z",
+      "p50": "2026-12-25T18:23:00.113863Z",
+      "p80": "2026-12-25T18:25:34.352439Z"
+     },
+     "remaining_seconds": {
+      "p20": 89.68884513344067,
+      "p50": 222.49566251425153,
+      "p80": 376.734239130676
+     },
+     "waiting_for": [],
+     "slot_wait_share": 0.0,
+     "criticality": 0.3845,
+     "critical_seconds": 92.2288860051591,
+     "support": 0.884,
+     "reason": null,
+     "reason_detail": null,
+     "limited_by": [
+      {
+       "task_id": "agents.research",
+       "task_key": "research",
+       "reason": "insufficient_history",
+       "reason_detail": "beyond_supported_history",
+       "share": 0.11599999999999999
+      }
+     ],
+     "effective_sample_size": 13.353927208115575,
+     "cohort_level": "target_type"
+    },
+    {
+     "task_id": "agents.code",
+     "task_key": "code",
+     "planned": false,
+     "target_type": "agent_run",
+     "status": "running",
+     "attempt": 1,
+     "agent_id": null,
+     "parent_task_id": null,
+     "resource_pool": null,
+     "started_at": "2026-12-25T18:18:17.340522Z",
+     "finished_at": null,
+     "counts_towards_completion": true,
+     "source_type": "sdk_instrumented",
+     "source_name": "fixture",
+     "provider": null,
+     "model_id": null,
+     "end_reason": null,
+     "predicted_start_at": {
+      "p20": null,
+      "p50": null,
+      "p80": null
+     },
+     "predicted_finish_at": {
+      "p20": "2026-12-25T18:21:47.307045Z",
+      "p50": "2026-12-25T18:24:00.113863Z",
+      "p80": "2026-12-25T18:26:34.352439Z"
+     },
+     "remaining_seconds": {
+      "p20": 149.68884513344065,
+      "p50": 282.49566251425153,
+      "p80": 436.734239130676
+     },
+     "waiting_for": [],
+     "slot_wait_share": 0.0,
+     "criticality": 0.627,
+     "critical_seconds": 177.1624057351823,
+     "support": 0.8835,
+     "reason": null,
+     "reason_detail": null,
+     "limited_by": [
+      {
+       "task_id": "agents.code",
+       "task_key": "code",
+       "reason": "insufficient_history",
+       "reason_detail": "beyond_supported_history",
+       "share": 0.11650000000000005
+      }
+     ],
+     "effective_sample_size": 13.353927208115575,
+     "cohort_level": "target_type"
+    },
+    {
+     "task_id": "agents.review",
+     "task_key": "review",
+     "planned": false,
+     "target_type": "agent_run",
+     "status": "pending",
+     "attempt": 1,
+     "agent_id": null,
+     "parent_task_id": null,
+     "resource_pool": null,
+     "started_at": null,
+     "finished_at": null,
+     "counts_towards_completion": true,
+     "source_type": "sdk_instrumented",
+     "source_name": "fixture",
+     "provider": null,
+     "model_id": null,
+     "end_reason": null,
+     "predicted_start_at": {
+      "p20": "2026-12-25T18:23:06.071689Z",
+      "p50": "2026-12-25T18:25:15.331415Z",
+      "p80": null
+     },
+     "predicted_finish_at": {
+      "p20": "2026-12-25T18:28:27.354067Z",
+      "p50": "2026-12-25T18:31:17.161685Z",
+      "p80": null
+     },
+     "remaining_seconds": {
+      "p20": 549.7358669201765,
+      "p50": 719.5434847420595,
+      "p80": null
+     },
+     "waiting_for": [
+      {
+       "task_id": "agents.code",
+       "task_key": "code",
+       "status": "running",
+       "predicted_finish_at": {
+        "p20": "2026-12-25T18:21:47.307045Z",
+        "p50": "2026-12-25T18:24:00.113863Z",
+        "p80": "2026-12-25T18:26:34.352439Z"
+       }
+      },
+      {
+       "task_id": "agents.research",
+       "task_key": "research",
+       "status": "running",
+       "predicted_finish_at": {
+        "p20": "2026-12-25T18:20:47.307045Z",
+        "p50": "2026-12-25T18:23:00.113863Z",
+        "p80": "2026-12-25T18:25:34.352439Z"
+       }
+      }
+     ],
+     "slot_wait_share": 0.0,
+     "criticality": 1.0,
+     "critical_seconds": 325.44009578629766,
+     "support": 0.685,
+     "reason": null,
+     "reason_detail": null,
+     "limited_by": [
+      {
+       "task_id": "agents.code",
+       "task_key": "code",
+       "reason": "insufficient_history",
+       "reason_detail": "beyond_supported_history",
+       "share": 0.1165
+      },
+      {
+       "task_id": "agents.research",
+       "task_key": "research",
+       "reason": "insufficient_history",
+       "reason_detail": "beyond_supported_history",
+       "share": 0.116
+      },
+      {
+       "task_id": "agents.review",
+       "task_key": "review",
+       "reason": "insufficient_history",
+       "reason_detail": "beyond_supported_history",
+       "share": 0.094
+      }
+     ],
+     "effective_sample_size": 13.353927208115575,
+     "cohort_level": "target_type"
+    }
+   ],
+   "dependencies": [
+    {
+     "upstream": {
+      "task_id": "agents.code",
+      "task_key": "code"
+     },
+     "downstream": {
+      "task_id": "agents.review",
+      "task_key": "review"
+     },
+     "type": "finish_to_start",
+     "source": "graph",
+     "provenance": "declared",
+     "constrains": true
+    },
+    {
+     "upstream": {
+      "task_id": "agents.plan",
+      "task_key": "plan"
+     },
+     "downstream": {
+      "task_id": "agents.code",
+      "task_key": "code"
+     },
+     "type": "finish_to_start",
+     "source": "graph",
+     "provenance": "declared",
+     "constrains": true
+    },
+    {
+     "upstream": {
+      "task_id": "agents.plan",
+      "task_key": "plan"
+     },
+     "downstream": {
+      "task_id": "agents.research",
+      "task_key": "research"
+     },
+     "type": "finish_to_start",
+     "source": "graph",
+     "provenance": "declared",
+     "constrains": true
+    },
+    {
+     "upstream": {
+      "task_id": "agents.research",
+      "task_key": "research"
+     },
+     "downstream": {
+      "task_id": "agents.review",
+      "task_key": "review"
+     },
+     "type": "finish_to_start",
+     "source": "graph",
+     "provenance": "declared",
+     "constrains": true
+    }
+   ],
+   "omitted_finished_tasks": 0,
+   "bottlenecks": [
+    {
+     "task_id": "agents.review",
+     "task_key": "review",
+     "criticality": 1.0,
+     "critical_seconds": 325.44009578629766
+    },
+    {
+     "task_id": "agents.code",
+     "task_key": "code",
+     "criticality": 0.627,
+     "critical_seconds": 177.1624057351823
+    },
+    {
+     "task_id": "agents.research",
+     "task_key": "research",
+     "criticality": 0.3845,
+     "critical_seconds": 92.2288860051591
+    }
+   ],
+   "critical_path": {
+    "tasks": [
+     {
+      "task_id": "agents.code",
+      "task_key": "code"
+     },
+     {
+      "task_id": "agents.review",
+      "task_key": "review"
+     }
+    ],
+    "share": 0.6155
+   },
+   "changes": [
+    {
+     "task_id": null,
+     "task_key": null,
+     "kind": "first_forecast",
+     "detail": "no earlier forecast"
+    }
+   ],
+   "affected_tasks": [],
+   "previous": null,
+   "p50_shift_seconds": null,
+   "confidence_label": "limited_history",
+   "confidence_reason": "broad uncertainty; accuracy of workflow forecasts has not been measured here; smallest effective sample size 13.4 (code)",
+   "assumptions": [
+    "every attempt completes successfully; failures and retries are not predicted",
+    "task durations are independent of each other",
+    "a task starts as soon as its dependencies have finished and a slot is free",
+    "unlimited capacity for tasks without a resource pool",
+    "too little closely matching history; based on tasks of the same type, including other task categories and models (for code, research, review)"
+   ],
+   "simulated_runs": 2000,
+   "seed": 113856307592919,
+   "method": "monte_carlo_schedule_v1",
+   "duration_method": "similarity_survival_v1",
+   "simulator_version": "1.0.0",
+   "predictor_version": "0.2.1"
+  }
+ }
+}
